@@ -4,6 +4,8 @@ import type { FocusSession } from '../types/index.ts';
 import {
   advanceSession,
   deriveStatus,
+  formatDuration,
+  getCountdownView,
   getDisplayRemainingMs,
   getNextExpiryMs,
   isCounting,
@@ -181,5 +183,77 @@ describe('timerState', () => {
     const dupRemove = setPauseReason(start, 'page_hidden', false, 11_000);
     assert.deepEqual(dupRemove.session.pauseReasons, []);
     assert.equal(dupRemove.session.remainingMs, 50_000);
+  });
+
+  it('formats countdown durations cleanly including hours and boundary rounding', () => {
+    assert.equal(formatDuration(300_000), '05:00');
+    assert.equal(formatDuration(299_000), '04:59');
+    assert.equal(formatDuration(298_000), '04:58');
+    assert.equal(formatDuration(297_000), '04:57');
+    assert.equal(formatDuration(299_001), '05:00');
+    assert.equal(formatDuration(298_999), '04:59');
+    assert.equal(formatDuration(3_661_000), '1:01:01');
+    assert.equal(formatDuration(0), '00:00');
+    assert.equal(formatDuration(-500), '00:00');
+  });
+
+  it('produces second-by-second live countdown and progress without mutating stored session', () => {
+    const t0 = 1_000_000;
+    const session = makeSession({
+      durationMs: 300_000,
+      remainingMs: 300_000,
+      lastTickAt: t0,
+      startedAt: t0,
+    });
+
+    assert.equal(getCountdownView(session, t0).formattedTime, '05:00');
+    assert.equal(getCountdownView(session, t0).progressPct, 0);
+
+    assert.equal(getCountdownView(session, t0 + 1_001).formattedTime, '04:59');
+    assert.equal(getCountdownView(session, t0 + 2_001).formattedTime, '04:58');
+    assert.equal(getCountdownView(session, t0 + 3_001).formattedTime, '04:57');
+
+    // Reopen 30 seconds later using exact persisted timestamp
+    const after30s = getCountdownView(session, t0 + 30_000);
+    assert.equal(after30s.formattedTime, '04:30');
+    assert.equal(after30s.progressPct, 10);
+    assert.equal(after30s.isCounting, true);
+
+    // Pause freezes both formatted time and progress percentage
+    const paused = setPauseReason(session, 'tab_inactive', true, t0 + 30_000).session;
+    const pausedLater = getCountdownView(paused, t0 + 120_000);
+    assert.equal(pausedLater.formattedTime, '04:30');
+    assert.equal(pausedLater.progressPct, 10);
+    assert.equal(pausedLater.isPaused, true);
+    assert.equal(pausedLater.isCounting, false);
+
+    // Resume establishes new lastTickAt and ticks smoothly from 04:30
+    const resumed = setPauseReason(paused, 'tab_inactive', false, t0 + 120_000).session;
+    assert.equal(getCountdownView(resumed, t0 + 120_000).formattedTime, '04:30');
+    assert.equal(getCountdownView(resumed, t0 + 121_001).formattedTime, '04:29');
+
+    // Expiry clamps cleanly to 00:00 and 100%
+    const atExpiry = getCountdownView(resumed, t0 + 400_000);
+    assert.equal(atExpiry.formattedTime, '00:00');
+    assert.equal(atExpiry.remainingMs, 0);
+    assert.equal(atExpiry.progressPct, 100);
+  });
+
+  it('tracks live snoozed reminder_wait countdown and progress accurately', () => {
+    const t0 = 5_000;
+    const snoozed = makeSession({
+      phase: 'reminder_wait',
+      status: 'snoozed',
+      remainingMs: 0,
+      reminderIntervalMs: 60_000,
+      reminderRemainingMs: 60_000,
+      lastTickAt: t0,
+    });
+
+    const mid = getCountdownView(snoozed, t0 + 15_000);
+    assert.equal(mid.isSnoozed, true);
+    assert.equal(mid.isCounting, true);
+    assert.equal(mid.formattedTime, '00:45');
+    assert.equal(mid.progressPct, 25);
   });
 });

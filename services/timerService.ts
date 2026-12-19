@@ -17,7 +17,9 @@ import { shouldPauseForClassification } from '@/utils/youtubeClassifier';
 import {
   advanceSession,
   deriveStatus,
+  getDisplayRemainingMs,
   getNextExpiryMs,
+  isCounting,
   setPauseReason,
   snoozeSession,
 } from '@/utils/timerState';
@@ -288,9 +290,25 @@ export async function syncFocusFlags(now = Date.now()): Promise<void> {
   }
 }
 
-export async function getSessionForTab(tabId: number): Promise<FocusSession | null> {
-  const sessions = await reconcileAllSessions();
-  return sessions[String(tabId)] ?? null;
+export async function getSessionForTab(tabId: number, now = Date.now()): Promise<FocusSession | null> {
+  const sessions = await getFocusSessions();
+  const key = String(tabId);
+  const session = sessions[key];
+  if (!session) return null;
+
+  // Only perform a mutating reconcile (storage write + alarm sync) when the session
+  // has reached expiry, needs a missing lastTickAt self-healed, or its tab/domain
+  // must be pruned. Routine popup reads avoid rewriting storage every second.
+  const remainingNow = getDisplayRemainingMs(session, now);
+  const needsExpiry = isCounting(session) && remainingNow <= 0;
+  const needsTickHeal = isCounting(session) && session.lastTickAt === null;
+
+  if (needsExpiry || needsTickHeal) {
+    const reconciled = await reconcileAllSessions(now);
+    return reconciled[key] ?? null;
+  }
+
+  return session;
 }
 
 export async function startTimer(payload: StartTimerPayload): Promise<FocusSession> {

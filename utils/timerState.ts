@@ -155,6 +155,52 @@ export function setPauseReason(
   };
 }
 
+export function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+export interface CountdownView {
+  remainingMs: number;
+  totalMs: number;
+  progressPct: number;
+  formattedTime: string;
+  isCounting: boolean;
+  isPaused: boolean;
+  isExpired: boolean;
+  isSnoozed: boolean;
+}
+
+export function getCountdownView(session: FocusSession, now: number): CountdownView {
+  const isExpired = session.phase === 'reminder_due';
+  const isSnoozed = session.phase === 'reminder_wait';
+  const counting = isCounting(session);
+  const isPaused = !isExpired && session.pauseReasons.length > 0;
+
+  const totalMs = isSnoozed ? session.reminderIntervalMs : session.durationMs;
+  const remainingMs = getDisplayRemainingMs(session, now);
+  const progressPct =
+    totalMs > 0 ? Math.min(100, Math.max(0, ((totalMs - remainingMs) / totalMs) * 100)) : 0;
+
+  return {
+    remainingMs,
+    totalMs,
+    progressPct,
+    formattedTime: formatDuration(remainingMs),
+    isCounting: counting,
+    isPaused,
+    isExpired,
+    isSnoozed,
+  };
+}
+
 export function snoozeSession(session: FocusSession, now: number): FocusSession {
   const status = deriveStatus('reminder_wait', session.pauseReasons);
   const shouldTick = session.pauseReasons.length === 0;

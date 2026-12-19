@@ -4,9 +4,11 @@ import { BlockSites } from '@/components/BlockSites';
 import { FocusMode } from '@/components/FocusMode';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import {
+  STORAGE_KEYS,
   getBlockedSites,
   getPreferences,
   savePreferences,
+  type FocusSessionMap,
 } from '@/services/storageService';
 import { getActiveTabInfo, type ActiveTabInfo } from '@/services/tabService';
 import {
@@ -80,26 +82,42 @@ export default function App() {
     };
   }, []);
 
-  // Keep popup synchronized with background session state (e.g. expiry or YouTube pause)
+  // Keep popup instantly synchronized with background session updates
+  // (pause/resume, YouTube classification, snooze, expiry, or removal)
+  // without polling storage writes every second.
   useEffect(() => {
     const tabId = tabInfo.tabId;
-    if (tabId === null || !session) return;
+    if (tabId === null) return;
 
-    const id = window.setInterval(() => {
-      void (chrome.runtime.sendMessage({
-        type: 'TIMER_GET',
-        tabId,
-      } satisfies ExtensionMessage) as Promise<TimerResponse | undefined>)
-        .then((res) => {
-          if (res?.ok) {
-            setSession(res.session);
-          }
-        })
-        .catch(() => undefined);
-    }, 1000);
+    function handleStorageChange(
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) {
+      if (areaName !== 'local') return;
+      const change = changes[STORAGE_KEYS.focusSessions];
+      if (!change) return;
 
-    return () => window.clearInterval(id);
-  }, [tabInfo.tabId, session?.tabId]);
+      const sessions = change.newValue as FocusSessionMap | undefined;
+      const nextSession =
+        sessions && typeof sessions === 'object' ? (sessions[String(tabId)] ?? null) : null;
+      setSession(nextSession);
+    }
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => {
+      chrome.storage.onChanged.removeListener(handleStorageChange);
+    };
+  }, [tabInfo.tabId]);
+
+  async function handleCountdownElapsed() {
+    if (tabInfo.tabId === null) return;
+    try {
+      const nextSession = await sendTimerMessage({ type: 'TIMER_GET', tabId: tabInfo.tabId });
+      setSession(nextSession);
+    } catch {
+      // Background alarm/timeout will still reconcile expiry.
+    }
+  }
 
   function flashNotice(text: string) {
     setStatusNotice(text);
@@ -316,6 +334,7 @@ export default function App() {
             onStopTimer={handleStopTimer}
             onOkayReminder={handleOkayReminder}
             onRemindMe={handleRemindMe}
+            onCountdownElapsed={handleCountdownElapsed}
           />
         )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -11,7 +11,7 @@ import {
   Square,
 } from 'lucide-react';
 import type { FocusSession, PauseReason, UserPreferences } from '@/types';
-import { getDisplayRemainingMs } from '@/utils/timerState';
+import { getCountdownView, isCounting } from '@/utils/timerState';
 import { TimerInput } from './TimerInput';
 
 const PAUSE_REASON_LABELS: Record<PauseReason, string> = {
@@ -36,18 +36,7 @@ interface FocusModeProps {
   onStopTimer: () => Promise<void>;
   onOkayReminder: () => Promise<void>;
   onRemindMe: () => Promise<void>;
-}
-
-function formatDuration(ms: number): string {
-  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  onCountdownElapsed?: () => Promise<void>;
 }
 
 function formatIntervalLabel(ms: number): string {
@@ -68,6 +57,7 @@ export function FocusMode({
   onStopTimer,
   onOkayReminder,
   onRemindMe,
+  onCountdownElapsed,
 }: FocusModeProps) {
   const [durationStr, setDurationStr] = useState(String(preferences.defaultDurationMinutes));
   const [intervalStr, setIntervalStr] = useState(
@@ -79,12 +69,36 @@ export function FocusMode({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const elapsedTriggeredPhaseRef = useRef<string | null>(null);
 
+  const isActivelyCounting = session !== null && isCounting(session);
+
+  // Drive live countdown UI locally without writing to chrome.storage every second.
+  // Intentionally excludes `lastTickAt` so background sync never tears down the interval.
   useEffect(() => {
-    if (!session || session.status === 'paused' || session.status === 'expired') return;
-    const id = window.setInterval(() => setNow(Date.now()), 250);
+    if (!isActivelyCounting) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+    }, 250);
     return () => window.clearInterval(id);
-  }, [session?.tabId, session?.status, session?.lastTickAt]);
+  }, [isActivelyCounting, session?.tabId, session?.phase]);
+
+  // Reset the one-shot expiry notification guard whenever tab/phase changes
+  useEffect(() => {
+    elapsedTriggeredPhaseRef.current = null;
+  }, [session?.tabId, session?.phase, session?.lastTickAt]);
+
+  // Ask background to reconcile immediately when local display reaches 00:00
+  useEffect(() => {
+    if (!session || !isActivelyCounting || !onCountdownElapsed) return;
+    const view = getCountdownView(session, now);
+    const guardKey = `${session.tabId}:${session.phase}:${session.startedAt}`;
+    if (view.remainingMs <= 0 && elapsedTriggeredPhaseRef.current !== guardKey) {
+      elapsedTriggeredPhaseRef.current = guardKey;
+      void onCountdownElapsed();
+    }
+  }, [session, isActivelyCounting, now, onCountdownElapsed]);
 
   useEffect(() => {
     setDurationStr(String(preferences.defaultDurationMinutes));
@@ -145,16 +159,10 @@ export function FocusMode({
 
   // Active session view
   if (session) {
-    const isPaused = session.status === 'paused';
-    const isExpired = session.status === 'expired';
-    const isSnoozed = session.phase === 'reminder_wait';
+    const view = getCountdownView(session, now);
+    const { isPaused, isExpired, isSnoozed, progressPct, formattedTime } = view;
     const isEduPaused = session.pauseReasons.includes('youtube_educational');
     const primaryPauseReason = session.pauseReasons[0];
-
-    const totalMs = isSnoozed ? session.reminderIntervalMs : session.durationMs;
-    const remainingMs = getDisplayRemainingMs(session, now);
-    const progressPct =
-      totalMs > 0 ? Math.min(100, Math.max(0, ((totalMs - remainingMs) / totalMs) * 100)) : 0;
 
     return (
       <div className="flex flex-1 flex-col gap-3.5">
@@ -206,19 +214,19 @@ export function FocusMode({
             {isSnoozed ? 'Next reminder in' : 'Time remaining'}
           </p>
           <p className="mt-1 text-4xl font-semibold tracking-tight text-fg-text tabular-nums">
-            {formatDuration(remainingMs)}
+            {formattedTime}
           </p>
 
           <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-fg-border">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${
+              className={`h-full rounded-full transition-[width] duration-200 ease-linear ${
                 isExpired
                   ? 'bg-fg-danger'
                   : isPaused || isEduPaused
                     ? 'bg-fg-warning'
                     : 'bg-fg-violet'
               }`}
-              style={{ width: `${progressPct}%` }}
+              style={{ width: `${progressPct.toFixed(2)}%` }}
             />
           </div>
 
