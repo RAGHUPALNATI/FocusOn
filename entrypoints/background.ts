@@ -1,17 +1,36 @@
-import { syncBlockingRules, addBlockedSite, removeBlockedSite } from '@/services/blockingService';
+import { addBlockedSite, removeBlockedSite, syncBlockingRules } from '@/services/blockingService';
 import { STORAGE_KEYS } from '@/services/storageService';
-import type { BlockingResponse, ExtensionMessage } from '@/types';
+import {
+  getSessionForTab,
+  handleDomainBlocked,
+  handlePageVisibility,
+  handleTabRemoved,
+  handleTabUpdated,
+  isTimerAlarm,
+  reconcileAllSessions,
+  startTimer,
+  stopTimer,
+  syncFocusFlags,
+} from '@/services/timerService';
+import type { BlockingResponse, ExtensionMessage, TimerResponse } from '@/types';
 
-let syncChain: Promise<unknown> = Promise.resolve();
+let ruleChain: Promise<unknown> = Promise.resolve();
+let timerChain: Promise<unknown> = Promise.resolve();
 
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = syncChain.then(task, task);
-  syncChain = result.catch(() => undefined);
+function enqueueRule<T>(task: () => Promise<T>): Promise<T> {
+  const result = ruleChain.then(task, task);
+  ruleChain = result.catch(() => undefined);
+  return result;
+}
+
+function enqueueTimer<T>(task: () => Promise<T>): Promise<T> {
+  const result = timerChain.then(task, task);
+  timerChain = result.catch(() => undefined);
   return result;
 }
 
 function scheduleRuleSync(reason: string) {
-  void enqueue(async () => {
+  void enqueueRule(async () => {
     const synced = await syncBlockingRules();
     console.log(`[FocusGuard] Synced ${synced.length} blocking rule(s) (${reason}).`);
   }).catch((err) => {
@@ -19,19 +38,28 @@ function scheduleRuleSync(reason: string) {
   });
 }
 
+function scheduleTimerSync(reason: string) {
+  void enqueueTimer(() => syncFocusFlags()).catch((err) => {
+    console.error(`[FocusGuard] Timer sync failed (${reason}):`, err);
+  });
+}
+
 export default defineBackground(() => {
   console.log('[FocusGuard] Background service worker initialized.');
 
-  // Ensure dynamic rules match storage on every service worker startup
+  // Recover dynamic rules and persisted tab timers on every service worker startup
   scheduleRuleSync('worker-init');
+  scheduleTimerSync('worker-init');
 
   chrome.runtime.onInstalled.addListener((details) => {
     console.log('[FocusGuard] Installed/Updated:', details.reason);
     scheduleRuleSync(`onInstalled:${details.reason}`);
+    scheduleTimerSync(`onInstalled:${details.reason}`);
   });
 
   chrome.runtime.onStartup.addListener(() => {
     scheduleRuleSync('onStartup');
+    scheduleTimerSync('onStartup');
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -40,10 +68,49 @@ export default defineBackground(() => {
     }
   });
 
+  // Tab & window focus tracking for per-tab Focus Mode timers
+  chrome.tabs.onActivated.addListener(() => {
+    scheduleTimerSync('tabs.onActivated');
+  });
+
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void enqueueTimer(() => handleTabRemoved(tabId)).catch((err) => {
+      console.error('[FocusGuard] Failed to remove timer on tab close:', err);
+    });
+  });
+
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo.url) {
+      void enqueueTimer(() => handleTabUpdated(tabId, changeInfo)).catch((err) => {
+        console.error('[FocusGuard] Failed to handle tab URL update:', err);
+      });
+    }
+  });
+
+  chrome.windows.onFocusChanged.addListener(() => {
+    scheduleTimerSync('windows.onFocusChanged');
+  });
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (isTimerAlarm(alarm.name)) {
+      void enqueueTimer(() => reconcileAllSessions()).catch((err) => {
+        console.error('[FocusGuard] Alarm reconciliation failed:', err);
+      });
+    }
+  });
+
   chrome.runtime.onMessage.addListener(
-    (message: ExtensionMessage, _sender, sendResponse: (res: BlockingResponse) => void) => {
+    (
+      message: ExtensionMessage,
+      sender,
+      sendResponse: (res: BlockingResponse | TimerResponse) => void,
+    ) => {
       if (message?.type === 'BLOCK_ADD') {
-        void enqueue(() => addBlockedSite(message.domain))
+        void enqueueRule(async () => {
+          const sites = await addBlockedSite(message.domain);
+          await enqueueTimer(() => handleDomainBlocked(message.domain));
+          return sites;
+        })
           .then((sites) => sendResponse({ ok: true, sites }))
           .catch((err) =>
             sendResponse({
@@ -55,7 +122,7 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'BLOCK_REMOVE') {
-        void enqueue(() => removeBlockedSite(message.domain))
+        void enqueueRule(() => removeBlockedSite(message.domain))
           .then((sites) => sendResponse({ ok: true, sites }))
           .catch((err) =>
             sendResponse({
@@ -67,7 +134,7 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'BLOCK_SYNC') {
-        void enqueue(() => syncBlockingRules())
+        void enqueueRule(() => syncBlockingRules())
           .then((sites) => sendResponse({ ok: true, sites }))
           .catch((err) =>
             sendResponse({
@@ -76,6 +143,52 @@ export default defineBackground(() => {
             }),
           );
         return true;
+      }
+
+      if (message?.type === 'TIMER_GET') {
+        void enqueueTimer(() => getSessionForTab(message.tabId))
+          .then((session) => sendResponse({ ok: true, session }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to load timer state',
+            }),
+          );
+        return true;
+      }
+
+      if (message?.type === 'TIMER_START') {
+        void enqueueTimer(() => startTimer(message.payload))
+          .then((session) => sendResponse({ ok: true, session }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to start timer',
+            }),
+          );
+        return true;
+      }
+
+      if (message?.type === 'TIMER_STOP') {
+        void enqueueTimer(() => stopTimer(message.tabId))
+          .then(() => sendResponse({ ok: true, session: null }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to stop timer',
+            }),
+          );
+        return true;
+      }
+
+      if (message?.type === 'PAGE_VISIBILITY') {
+        const tabId = sender.tab?.id;
+        if (tabId !== undefined) {
+          void enqueueTimer(() => handlePageVisibility(tabId, message.hidden)).catch((err) => {
+            console.error('[FocusGuard] Visibility update failed:', err);
+          });
+        }
+        return false;
       }
 
       return false;

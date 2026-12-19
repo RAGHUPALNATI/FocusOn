@@ -16,6 +16,7 @@ import {
   type ExtensionMessage,
   type FocusSession,
   type PopupTab,
+  type TimerResponse,
   type UserPreferences,
 } from '@/types';
 import { isDomainMatch } from '@/utils/domainUtils';
@@ -36,7 +37,7 @@ export default function App() {
   });
   const [blockedSites, setBlockedSites] = useState<BlockedSite[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
-  const [session] = useState<FocusSession | null>(null);
+  const [session, setSession] = useState<FocusSession | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,10 +49,23 @@ export default function App() {
           getBlockedSites(),
           getPreferences(),
         ]);
+
+        let activeSession: FocusSession | null = null;
+        if (active.tabId !== null) {
+          const timerRes = (await chrome.runtime.sendMessage({
+            type: 'TIMER_GET',
+            tabId: active.tabId,
+          } satisfies ExtensionMessage)) as TimerResponse | undefined;
+          if (timerRes?.ok) {
+            activeSession = timerRes.session;
+          }
+        }
+
         if (!cancelled) {
           setTabInfo(active);
           setBlockedSites(sites);
           setPreferences(prefs);
+          setSession(activeSession);
         }
       } finally {
         if (!cancelled) {
@@ -65,6 +79,27 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  // Keep popup synchronized with background session state (e.g. expiry or YouTube pause)
+  useEffect(() => {
+    const tabId = tabInfo.tabId;
+    if (tabId === null || !session) return;
+
+    const id = window.setInterval(() => {
+      void (chrome.runtime.sendMessage({
+        type: 'TIMER_GET',
+        tabId,
+      } satisfies ExtensionMessage) as Promise<TimerResponse | undefined>)
+        .then((res) => {
+          if (res?.ok) {
+            setSession(res.session);
+          }
+        })
+        .catch(() => undefined);
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, [tabInfo.tabId, session?.tabId]);
 
   function flashNotice(text: string) {
     setStatusNotice(text);
@@ -84,6 +119,9 @@ export default function App() {
   async function handleAddSite(domain: string) {
     const next = await sendBlockingMessage({ type: 'BLOCK_ADD', domain });
     setBlockedSites(next);
+    if (tabInfo.domain && (tabInfo.domain === domain || tabInfo.domain.endsWith(`.${domain}`))) {
+      setSession(null);
+    }
     flashNotice(`Blocked ${domain} and subdomains`);
   }
 
@@ -101,17 +139,43 @@ export default function App() {
     setPreferences(next);
   }
 
-  async function handleStartTimer(_config: {
+  async function sendTimerMessage(message: ExtensionMessage): Promise<FocusSession | null> {
+    const response = (await chrome.runtime.sendMessage(message)) as TimerResponse | undefined;
+    if (!response || !response.ok) {
+      throw new Error(response?.error ?? 'Could not communicate with FocusGuard background.');
+    }
+    return response.session;
+  }
+
+  async function handleStartTimer(config: {
     durationMinutes: number;
     reminderIntervalMinutes: number;
     message: string;
   }) {
-    // Phase 4 connects this directly to the per-tab background timer engine.
-    flashNotice('Timer engine will be connected in Phase 4');
+    if (tabInfo.tabId === null || !tabInfo.domain) {
+      throw new Error('Open a regular website tab to start a timer.');
+    }
+
+    const nextSession = await sendTimerMessage({
+      type: 'TIMER_START',
+      payload: {
+        tabId: tabInfo.tabId,
+        domain: tabInfo.domain,
+        durationMinutes: config.durationMinutes,
+        reminderIntervalMinutes: config.reminderIntervalMinutes,
+        message: config.message,
+        isYouTube: tabInfo.isYouTube,
+      },
+    });
+    setSession(nextSession);
+    flashNotice(`Timer started for ${tabInfo.domain}`);
   }
 
   async function handleStopTimer() {
-    flashNotice('Timer engine will be connected in Phase 4');
+    if (tabInfo.tabId === null) return;
+    await sendTimerMessage({ type: 'TIMER_STOP', tabId: tabInfo.tabId });
+    setSession(null);
+    flashNotice('Focus timer deactivated');
   }
 
   const isCurrentBlocked =

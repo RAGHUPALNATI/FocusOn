@@ -10,8 +10,16 @@ import {
   ShieldBan,
   Square,
 } from 'lucide-react';
-import type { FocusSession, UserPreferences } from '@/types';
+import type { FocusSession, PauseReason, UserPreferences } from '@/types';
+import { getDisplayRemainingMs } from '@/utils/timerState';
 import { TimerInput } from './TimerInput';
+
+const PAUSE_REASON_LABELS: Record<PauseReason, string> = {
+  tab_inactive: 'Tab inactive',
+  window_unfocused: 'Window unfocused',
+  page_hidden: 'Page hidden',
+  youtube_educational: 'Educational content',
+};
 
 interface FocusModeProps {
   currentDomain: string | null;
@@ -58,6 +66,14 @@ export function FocusMode({
   const [durationError, setDurationError] = useState<string | null>(null);
   const [intervalError, setIntervalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!session || session.status === 'paused' || session.status === 'expired') return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [session?.tabId, session?.status, session?.lastTickAt]);
 
   useEffect(() => {
     setDurationStr(String(preferences.defaultDurationMinutes));
@@ -102,12 +118,15 @@ export function FocusMode({
     if (!valid) return;
 
     setSubmitting(true);
+    setFormError(null);
     try {
       await onStartTimer({
         durationMinutes: parsedDuration,
         reminderIntervalMinutes: parsedInterval,
         message: message.trim() || preferences.defaultReminderMessage,
       });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not start timer.');
     } finally {
       setSubmitting(false);
     }
@@ -117,11 +136,12 @@ export function FocusMode({
   if (session) {
     const isPaused = session.status === 'paused';
     const isExpired = session.status === 'expired';
-    const isSnoozed = session.status === 'snoozed';
+    const isSnoozed = session.phase === 'reminder_wait';
     const isEduPaused = session.pauseReasons.includes('youtube_educational');
+    const primaryPauseReason = session.pauseReasons[0];
 
     const totalMs = isSnoozed ? session.reminderIntervalMs : session.durationMs;
-    const remainingMs = isSnoozed ? session.reminderRemainingMs : session.remainingMs;
+    const remainingMs = getDisplayRemainingMs(session, now);
     const progressPct =
       totalMs > 0 ? Math.min(100, Math.max(0, ((totalMs - remainingMs) / totalMs) * 100)) : 0;
 
@@ -200,6 +220,12 @@ export function FocusMode({
               </span>
             </span>
           </div>
+
+          {isPaused && primaryPauseReason && (
+            <p className="mt-2 rounded-full bg-fg-warning/12 px-2.5 py-0.5 text-[10px] font-medium text-fg-warning">
+              Paused · {PAUSE_REASON_LABELS[primaryPauseReason]}
+            </p>
+          )}
         </section>
 
         <div className="rounded-xl border border-fg-border bg-fg-soft px-3 py-2.5">
@@ -332,6 +358,12 @@ export function FocusMode({
           className="w-full resize-none rounded-lg border border-fg-border bg-fg-white px-3 py-2 text-xs leading-relaxed text-fg-text transition-all outline-none placeholder:text-fg-muted/60 focus:border-fg-violet focus:ring-2 focus:ring-fg-violet/15 disabled:cursor-not-allowed disabled:bg-fg-soft disabled:text-fg-muted"
         />
       </div>
+
+      {formError && (
+        <p className="rounded-lg border border-fg-danger/20 bg-fg-danger/8 px-3 py-1.5 text-[11px] text-fg-danger">
+          {formError}
+        </p>
+      )}
 
       <button
         type="submit"

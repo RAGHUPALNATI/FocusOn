@@ -8,7 +8,13 @@ export interface BlockedSite {
 
 export type TimerStatus = 'running' | 'paused' | 'expired' | 'snoozed';
 
-export type PauseReason = 'tab_inactive' | 'window_unfocused' | 'page_hidden' | 'youtube_educational';
+export type SessionPhase = 'focus' | 'reminder_wait' | 'reminder_due';
+
+export type PauseReason =
+  | 'tab_inactive'
+  | 'window_unfocused'
+  | 'page_hidden'
+  | 'youtube_educational';
 
 export interface FocusSession {
   tabId: number;
@@ -18,6 +24,7 @@ export interface FocusSession {
   reminderIntervalMs: number;
   reminderRemainingMs: number;
   message: string;
+  phase: SessionPhase;
   status: TimerStatus;
   pauseReasons: PauseReason[];
   lastTickAt: number | null;
@@ -39,11 +46,28 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   youtubeFallbackMode: 'count',
 };
 
+export interface StartTimerPayload {
+  tabId: number;
+  domain: string;
+  durationMinutes: number;
+  reminderIntervalMinutes: number;
+  message: string;
+  isYouTube: boolean;
+}
+
 export type ExtensionMessage =
   | { type: 'BLOCK_ADD'; domain: string }
   | { type: 'BLOCK_REMOVE'; domain: string }
-  | { type: 'BLOCK_SYNC' };
+  | { type: 'BLOCK_SYNC' }
+  | { type: 'TIMER_GET'; tabId: number }
+  | { type: 'TIMER_START'; payload: StartTimerPayload }
+  | { type: 'TIMER_STOP'; tabId: number }
+  | { type: 'PAGE_VISIBILITY'; hidden: boolean };
 
 export type BlockingResponse =
   | { ok: true; sites: BlockedSite[] }
+  | { ok: false; error: string };
+
+export type TimerResponse =
+  | { ok: true; session: FocusSession | null }
   | { ok: false; error: string };

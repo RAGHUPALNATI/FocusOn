@@ -2,7 +2,20 @@ export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_idle',
   main() {
-    // Phase 1 shell — Focus Mode reminder overlay and YouTube detection
-    // will be attached in Phases 5 and 6.
+    function sendVisibility() {
+      try {
+        void chrome.runtime.sendMessage({
+          type: 'PAGE_VISIBILITY',
+          hidden: document.visibilityState === 'hidden',
+        }).catch(() => {
+          // Extension context may be idle/reloaded; safe to ignore.
+        });
+      } catch {
+        // Extension context invalidated after reload.
+      }
+    }
+
+    document.addEventListener('visibilitychange', sendVisibility);
+    sendVisibility();
   },
 });
