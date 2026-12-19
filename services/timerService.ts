@@ -20,6 +20,7 @@ import {
   getDisplayRemainingMs,
   getNextExpiryMs,
   isCounting,
+  isWindowEffectivelyFocused,
   setPauseReason,
   snoozeSession,
 } from '@/utils/timerState';
@@ -30,9 +31,20 @@ const ALARM_SAFETY_TICK = 'fg_timer_safety_tick';
 let activeExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
 let onDueListeners: Array<(session: FocusSession) => void> = [];
 let onHideListeners: Array<(tabId: number) => void> = [];
+let activePopupTabId: number | null = null;
 let expiryRunner: () => void = () => {
   void reconcileAllSessions();
 };
+
+/**
+ * Tracks the tab currently displaying the FocusOn extension popup.
+ * On Windows Chrome, opening an extension popup can briefly report the host
+ * browser window as unfocused; treating that popup's tab as focused prevents
+ * the timer from pausing while the user watches the live countdown.
+ */
+export function setActivePopupTabId(tabId: number | null): void {
+  activePopupTabId = tabId;
+}
 
 /**
  * Allows the background worker to route timeout-triggered reconciliation
@@ -266,7 +278,11 @@ export async function syncFocusFlags(now = Date.now()): Promise<void> {
     }
 
     const isActiveTab = Boolean(liveTab.active);
-    const isWindowFocused = focusedWindowIds.has(liveTab.windowId);
+    const isWindowFocused = isWindowEffectivelyFocused(
+      focusedWindowIds.has(liveTab.windowId),
+      original.tabId,
+      activePopupTabId,
+    );
 
     const step1 = setPauseReason(original, 'tab_inactive', !isActiveTab, now);
     if (step1.transitionedToDue) dueSessions.push(step1.session);
@@ -311,7 +327,10 @@ export async function getSessionForTab(tabId: number, now = Date.now()): Promise
   return session;
 }
 
-export async function startTimer(payload: StartTimerPayload): Promise<FocusSession> {
+export async function startTimer(
+  payload: StartTimerPayload,
+  invokedFromPopup = false,
+): Promise<FocusSession> {
   const normalizedDomain = normalizeDomain(payload.domain);
   if (!normalizedDomain) {
     throw new Error('Cannot start a timer on this page.');
@@ -354,9 +373,15 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
   const tab = await chrome.tabs.get(payload.tabId);
   const win = await chrome.windows.get(tab.windowId);
 
+  const isWindowFocused = isWindowEffectivelyFocused(
+    win.focused,
+    payload.tabId,
+    invokedFromPopup ? payload.tabId : activePopupTabId,
+  );
+
   const pauseReasons: PauseReason[] = [];
   if (!tab.active) pauseReasons.push('tab_inactive');
-  if (!win.focused) pauseReasons.push('window_unfocused');
+  if (!isWindowFocused) pauseReasons.push('window_unfocused');
 
   const now = Date.now();
 

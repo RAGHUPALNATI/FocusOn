@@ -14,10 +14,10 @@
 FocusOn v1.0.0 has a clean, minimal Manifest V3 architecture with strict TypeScript, clear separation between pure state/logic utilities and Chrome API services, zero external network calls, and minimal required permissions.
 
 Across the full audit and GitHub release preparation:
-- **6 code bugs** were identified and fixed without adding features or redesigning the UI.
-- **1 repository packaging/hygiene bug** was fixed: `.npmrc` (containing a hardcoded local Windows cache path `D:\FocusOn\.npm-cache`) was tracked in Git and has now been untracked and added to `.gitignore` (kept locally on disk only).
-- **Documentation drift** was fixed: outdated `19/19` test counts, Chrome Web Store submission docs (`CHROME_WEB_STORE.md`), and machine-specific `D:\FocusOn` paths in `README.md` were replaced/updated for public GitHub distribution (`RELEASE_GUIDE.md`).
-- Automated unit test coverage stands at **24/24 passing tests** across 5 suites.
+- Fixed **7 code bugs** (see Section 2 below, including the live countdown/popup-focus fix).
+- **1 repository packaging/hygiene bug** was fixed: `.npmrc` (containing a hardcoded local Windows cache path) was tracked in Git and has now been untracked and added to `.gitignore` (kept locally on disk only).
+- **Documentation drift** was fixed: updated test counts, removed Chrome Web Store submission docs (`CHROME_WEB_STORE.md`), and removed machine-specific paths for public GitHub distribution (`RELEASE_GUIDE.md`).
+- Automated unit test coverage stands at **29/29 passing tests** across 5 suites.
 
 ---
 
@@ -57,9 +57,24 @@ Across the full audit and GitHub release preparation:
    - **Issue:** Delayed metadata hydration after `reminder_due` still mutated `pauseReasons` and rewrote storage/alarms even when nothing changed.
    - **Fix:** Return early when `session.phase === 'reminder_due'` and skip writes/alarm sync when neither `result.changed` nor `youtubeMeta` changed.
 
+### Live Countdown & Popup Focus Fix
+
+7. **Popup countdown failed to visibly tick continuously while open**
+   - **Locations:** `services/timerService.ts`, `utils/timerState.ts`, `entrypoints/background.ts`, `entrypoints/popup/App.tsx`, `components/FocusMode.tsx`
+   - **Root causes identified:**
+     1. *Polling + interval reset loop:* `App.tsx` previously polled `TIMER_GET` every second, triggering `reconcileAllSessions()` storage writes and alarm resets while updating `session.lastTickAt`, which tore down and restarted `FocusMode.tsx`'s `250ms` `useEffect` interval every second.
+     2. *Windows Chrome popup focus quirk:* Opening the extension popup on Windows Chrome can report the host browser window as `focused: false` (or emit `windows.onFocusChanged(WINDOW_ID_NONE)`), causing `startTimer()` or `syncFocusFlags()` to add `'window_unfocused'` and freeze the countdown while the popup is open.
+     3. *Stale `chrome-mv3-dev` folder:* An earlier `npm run dev` daemon remained running with an older build (`22:44`), which would show stale behaviour if loaded. (Stopped during this pass.)
+   - **Fixes applied:**
+     - `getSessionForTab()` performs non-mutating reads unless expiry or `lastTickAt` self-heal is needed.
+     - `App.tsx` subscribes to `chrome.storage.onChanged` for `fg_focus_sessions`, memoizes `handleCountdownElapsed` with `useCallback`, and cleans up notice timeouts on unmount.
+     - `App.tsx` connects a lightweight `focuson-popup` runtime port reporting its `tabId`; `background.ts` + `timerService.ts` use `isWindowEffectivelyFocused()` (and `invokedFromPopup` on `TIMER_START`) so the popup's own active tab stays running while the popup is open, and immediately re-syncs real OS window focus on `port.onDisconnect`.
+     - `FocusMode.tsx` uses a `tickerIntervalRef` duplicate-interval guard, removes `lastTickAt` from interval dependencies, refreshes `now` immediately on activation, derives everything from `getCountdownView()`, and smooths the progress bar.
+     - Also added defensive `typeof message.domain === 'string'` checks in `background.ts` and unmount timeout cleanup in `SettingsPanel.tsx`.
+
 ### Repository Hygiene Fix
 
-7. **Machine-specific `.npmrc` committed to Git**
+8. **Machine-specific `.npmrc` committed to Git**
    - **Location:** `.npmrc`, `.gitignore`
    - **Issue:** `.npmrc` contained `cache=D:\FocusOn\.npm-cache`, which breaks or pollutes installs for anyone cloning the repo on another machine/OS.
    - **Fix:** Added `.npmrc` (along with `*.zip` and `.chrome-dev-profile/`) to `.gitignore` and untracked `.npmrc` via `git rm --cached .npmrc`.
@@ -114,9 +129,9 @@ No unnecessary permissions (`history`, `bookmarks`, `cookies`, `downloads`, `ide
 
 ## 6. Test Coverage Summary
 
-### Covered by Automated Unit Tests (`24/24` passing)
+### Covered by Automated Unit Tests (`29/29` passing)
 - `utils/domainUtils.ts` (`tests/domainUtils.test.ts`, 5 tests): normalization, `www.` stripping, ports, trailing dots, `user:pass@`, internal schemes, invalid hostnames, root/subdomain matching, unrelated domain rejection.
-- `utils/timerState.ts` (`tests/timerState.test.ts`, 10 tests): advancement, pause/resume freezing, multi-reason pauses, expiry, active-tab `reminder_wait`, recurring `snoozeSession`, display interpolation, backward clock jump, null `lastTickAt` self-heal, paused snooze preservation, `setPauseReason` idempotency.
+- `utils/timerState.ts` (`tests/timerState.test.ts`, 15 tests): advancement, pause/resume freezing, multi-reason pauses, expiry, active-tab `reminder_wait`, recurring `snoozeSession`, display interpolation, backward clock jump, null `lastTickAt` self-heal, paused snooze preservation, `setPauseReason` idempotency, `formatDuration` (incl. `>1h`), second-by-second live countdown & reopen recovery (`05:00 → 04:59 → 04:58 → 04:57`, `04:30`), snoozed progress, and `isWindowEffectivelyFocused`.
 - `utils/youtubeClassifier.ts` (`tests/youtubeClassifier.test.ts`, 9 tests): educational/recreational classification, description/category weighting, Shorts, browse feed, uncertain fallback, watch/live/shorts URL parsing, `isYouTubeHost` spoof rejection, `"reacts to"` vs `"React"` regression, custom config.
 
 ### NOT Covered by Automated Tests
@@ -135,9 +150,9 @@ No unnecessary permissions (`history`, `bookmarks`, `cookies`, `downloads`, `ide
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript check | `npm run compile` | **PASS** (0 errors) |
-| Unit tests | `npm test` | **PASS** (24/24 tests, 5 suites) |
-| Production build | `npm run build` | **PASS** (`.output/chrome-mv3/`, `345.62 kB`) |
-| Release ZIP | `npm run zip` | **PASS** (`.output/focuson-1.0.0-chrome.zip`, `106.54 kB`) |
+| Unit tests | `npm test` | **PASS** (29/29 tests, 5 suites) |
+| Production build | `npm run build` | **PASS** (`.output/chrome-mv3/`, `348.65 kB`) |
+| Release ZIP | `npm run zip` | **PASS** (`.output/focuson-1.0.0-chrome.zip`, `107.35 kB`) |
 | ZIP extraction & manifest check | `Expand-Archive` + JSON/file checks | **PASS** (`manifest.json` at ZIP root, version `1.0.0`, MV3, all referenced assets exist) |
 
 ---

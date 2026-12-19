@@ -15,6 +15,7 @@ import {
   registerOnReminderDue,
   registerOnReminderHide,
   sendOverlayMessage,
+  setActivePopupTabId,
   snoozeReminder,
   startTimer,
   stopTimer,
@@ -108,6 +109,29 @@ export default defineBackground(() => {
     }
   });
 
+  // Track open extension popup lifecycle so Windows Chrome popup focus quirks
+  // do not spuriously pause the timer while the user watches the live countdown.
+  let activePopupPort: chrome.runtime.Port | null = null;
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== 'focuson-popup' || port.sender?.id !== chrome.runtime.id) return;
+    activePopupPort = port;
+
+    port.onMessage.addListener((msg: { type?: string; tabId?: number }) => {
+      if (activePopupPort !== port) return;
+      if (msg?.type === 'POPUP_TAB' && typeof msg.tabId === 'number') {
+        setActivePopupTabId(msg.tabId);
+        scheduleTimerSync('popup-open');
+      }
+    });
+
+    port.onDisconnect.addListener(() => {
+      if (activePopupPort !== port) return;
+      activePopupPort = null;
+      setActivePopupTabId(null);
+      scheduleTimerSync('popup-close');
+    });
+  });
+
   // Tab & window focus tracking for per-tab Focus Mode timers
   chrome.tabs.onActivated.addListener(() => {
     scheduleTimerSync('tabs.onActivated');
@@ -151,6 +175,10 @@ export default defineBackground(() => {
       }
 
       if (message.type === 'BLOCK_ADD') {
+        if (typeof message.domain !== 'string') {
+          sendResponse({ ok: false, error: 'Invalid domain' });
+          return false;
+        }
         void enqueueRule(async () => {
           const sites = await addBlockedSite(message.domain);
           await enqueueTimer(() => handleDomainBlocked(message.domain));
@@ -167,6 +195,10 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'BLOCK_REMOVE') {
+        if (typeof message.domain !== 'string') {
+          sendResponse({ ok: false, error: 'Invalid domain' });
+          return false;
+        }
         void enqueueRule(() => removeBlockedSite(message.domain))
           .then((sites) => sendResponse({ ok: true, sites }))
           .catch((err) =>
@@ -220,8 +252,9 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'TIMER_START') {
+        const invokedFromPopup = sender.tab === undefined;
         void enqueueTimer(async () => {
-          const session = await startTimer(message.payload);
+          const session = await startTimer(message.payload, invokedFromPopup);
           if (session.isYouTube) {
             void sendOverlayMessage(session.tabId, { type: 'YOUTUBE_REQUEST_CLASSIFY' }, true);
           }

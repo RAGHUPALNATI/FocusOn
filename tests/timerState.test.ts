@@ -9,6 +9,7 @@ import {
   getDisplayRemainingMs,
   getNextExpiryMs,
   isCounting,
+  isWindowEffectivelyFocused,
   setPauseReason,
   snoozeSession,
 } from '../utils/timerState.ts';
@@ -255,5 +256,24 @@ describe('timerState', () => {
     assert.equal(mid.isCounting, true);
     assert.equal(mid.formattedTime, '00:45');
     assert.equal(mid.progressPct, 25);
+  });
+
+  it('treats the active popup tab as focused while keeping other tabs strict', () => {
+    assert.equal(isWindowEffectivelyFocused(true, 10, null), true);
+    assert.equal(isWindowEffectivelyFocused(false, 10, null), false);
+    assert.equal(isWindowEffectivelyFocused(false, 10, 10), true);
+    assert.equal(isWindowEffectivelyFocused(false, 11, 10), false);
+  });
+
+  it('formats durations over one hour and advances accurately', () => {
+    const t0 = 10_000;
+    const longSession = makeSession({
+      durationMs: 3_725_000, // 1:02:05
+      remainingMs: 3_725_000,
+      lastTickAt: t0,
+    });
+    assert.equal(getCountdownView(longSession, t0).formattedTime, '1:02:05');
+    assert.equal(getCountdownView(longSession, t0 + 1_001).formattedTime, '1:02:04');
+    assert.equal(getCountdownView(longSession, t0 + 125_000).formattedTime, '1:00:00');
   });
 });

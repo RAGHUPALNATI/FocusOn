@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, Settings, ShieldBan } from 'lucide-react';
 import { BlockSites } from '@/components/BlockSites';
 import { FocusMode } from '@/components/FocusMode';
@@ -40,6 +40,15 @@ export default function App() {
   const [blockedSites, setBlockedSites] = useState<BlockedSite[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [session, setSession] = useState<FocusSession | null>(null);
+  const noticeTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimeoutRef.current !== null) {
+        window.clearTimeout(noticeTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,6 +91,29 @@ export default function App() {
     };
   }, []);
 
+  // Keep a lightweight port open while the popup is visible so the background
+  // does not treat Windows Chrome's popup focus change as leaving Chrome.
+  useEffect(() => {
+    const tabId = tabInfo.tabId;
+    if (tabId === null) return;
+
+    let port: chrome.runtime.Port | null = null;
+    try {
+      port = chrome.runtime.connect({ name: 'focuson-popup' });
+      port.postMessage({ type: 'POPUP_TAB', tabId });
+    } catch {
+      port = null;
+    }
+
+    return () => {
+      try {
+        port?.disconnect();
+      } catch {
+        // Ignore already-disconnected port on popup teardown.
+      }
+    };
+  }, [tabInfo.tabId]);
+
   // Keep popup instantly synchronized with background session updates
   // (pause/resume, YouTube classification, snooze, expiry, or removal)
   // without polling storage writes every second.
@@ -109,19 +141,29 @@ export default function App() {
     };
   }, [tabInfo.tabId]);
 
-  async function handleCountdownElapsed() {
-    if (tabInfo.tabId === null) return;
+  const handleCountdownElapsed = useCallback(async () => {
+    const tabId = tabInfo.tabId;
+    if (tabId === null) return;
     try {
-      const nextSession = await sendTimerMessage({ type: 'TIMER_GET', tabId: tabInfo.tabId });
-      setSession(nextSession);
+      const response = (await chrome.runtime.sendMessage({
+        type: 'TIMER_GET',
+        tabId,
+      } satisfies ExtensionMessage)) as TimerResponse | undefined;
+      if (response?.ok) {
+        setSession(response.session);
+      }
     } catch {
       // Background alarm/timeout will still reconcile expiry.
     }
-  }
+  }, [tabInfo.tabId]);
 
   function flashNotice(text: string) {
+    if (noticeTimeoutRef.current !== null) {
+      window.clearTimeout(noticeTimeoutRef.current);
+    }
     setStatusNotice(text);
-    window.setTimeout(() => {
+    noticeTimeoutRef.current = window.setTimeout(() => {
+      noticeTimeoutRef.current = null;
       setStatusNotice((prev) => (prev === text ? null : prev));
     }, 2400);
   }

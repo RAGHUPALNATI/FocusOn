@@ -116,12 +116,13 @@ First public release of **FocusOn** — a lightweight, privacy-first Chrome exte
 - Guarded YouTube `<head>` meta/JSON-LD extraction against stale tags during SPA navigation.
 - Added background validation bounds and zero-millisecond rounding guard in `startTimer`.
 - Short-circuited `handleYouTubeContentState` for already-expired sessions and unchanged metadata to reduce redundant alarm churn.
+- Fixed live popup countdown updates (removed 1-second storage-write polling & `lastTickAt` interval resets, added `chrome.storage.onChanged` sync, `tickerIntervalRef` guard, and `focuson-popup` port focus handling for Windows Chrome).
 
 ## Automated Verification
 - `npm run compile` — passed (0 errors)
-- `npm test` — 24/24 unit tests passed across 5 suites
-- `npm run build` — passed (`.output/chrome-mv3/`, 345.62 kB)
-- `npm run zip` — passed (`.output/focuson-1.0.0-chrome.zip`, 106.54 kB)
+- `npm test` — 29/29 unit tests passed across 5 suites
+- `npm run build` — passed (`.output/chrome-mv3/`, 348.65 kB)
+- `npm run zip` — passed (`.output/focuson-1.0.0-chrome.zip`, 107.35 kB)
 
 *(Note: Manual verification in a live Chrome browser should be completed before publishing this release.)*
 

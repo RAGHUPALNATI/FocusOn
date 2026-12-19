@@ -43,7 +43,9 @@
 - Each browser tab has its own independent timer—other tabs never inherit it.
 - Enter any positive number of minutes for both session duration and reminder interval (decimals such as `0.5` also work for quick testing), plus your own personal reminder message.
 - Tracks **active-tab time only**: timers pause automatically when you switch tabs, move focus away from the Chrome window, or hide the page, and resume when you return.
-- The popup can close while your timer keeps running in the background.
+- Shows a **live countdown** (`05:00 → 04:59 → 04:58...`) and smooth progress bar while the popup is open (including `H:MM:SS` formatting for durations over one hour), with zero storage writes per second.
+- The popup can close while your timer keeps running in the background; reopening it immediately displays the exact remaining time.
+- Standard Chrome limitation: clicking outside the popup closes it (FocusOn does not force popups to stay open or use a floating window).
 - Built with timestamp-based calculations and `chrome.alarms` + `chrome.storage.local` to survive Chrome MV3 service worker suspension.
 - Closing a timed tab immediately deletes its session; reopening the same website never restarts the timer automatically.
 

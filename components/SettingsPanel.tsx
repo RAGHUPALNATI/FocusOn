@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import type { UserPreferences } from '@/types';
 import { TimerInput } from './TimerInput';
@@ -21,6 +21,15 @@ export function SettingsPanel({ preferences, onSave, onClose }: SettingsPanelPro
   const [durationError, setDurationError] = useState<string | null>(null);
   const [intervalError, setIntervalError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const savedTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimeoutRef.current !== null) {
+        window.clearTimeout(savedTimeoutRef.current);
+      }
+    };
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -53,7 +62,13 @@ export function SettingsPanel({ preferences, onSave, onClose }: SettingsPanelPro
     });
 
     setSaved(true);
-    window.setTimeout(() => setSaved(false), 1600);
+    if (savedTimeoutRef.current !== null) {
+      window.clearTimeout(savedTimeoutRef.current);
+    }
+    savedTimeoutRef.current = window.setTimeout(() => {
+      savedTimeoutRef.current = null;
+      setSaved(false);
+    }, 1600);
   }
 
   return (

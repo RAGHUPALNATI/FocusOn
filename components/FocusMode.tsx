@@ -70,18 +70,32 @@ export function FocusMode({
   const [formError, setFormError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const elapsedTriggeredPhaseRef = useRef<string | null>(null);
+  const tickerIntervalRef = useRef<number | null>(null);
 
   const isActivelyCounting = session !== null && isCounting(session);
 
   // Drive live countdown UI locally without writing to chrome.storage every second.
-  // Intentionally excludes `lastTickAt` so background sync never tears down the interval.
+  // Intentionally excludes `lastTickAt` so background sync never tears down the interval,
+  // and stores the timer ID in a ref to prevent duplicate intervals.
   useEffect(() => {
+    if (tickerIntervalRef.current !== null) {
+      window.clearInterval(tickerIntervalRef.current);
+      tickerIntervalRef.current = null;
+    }
+
     if (!isActivelyCounting) return;
+
     setNow(Date.now());
-    const id = window.setInterval(() => {
+    tickerIntervalRef.current = window.setInterval(() => {
       setNow(Date.now());
     }, 250);
-    return () => window.clearInterval(id);
+
+    return () => {
+      if (tickerIntervalRef.current !== null) {
+        window.clearInterval(tickerIntervalRef.current);
+        tickerIntervalRef.current = null;
+      }
+    };
   }, [isActivelyCounting, session?.tabId, session?.phase]);
 
   // Reset the one-shot expiry notification guard whenever tab/phase changes

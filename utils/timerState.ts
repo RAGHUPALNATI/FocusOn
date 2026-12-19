@@ -201,6 +201,14 @@ export function getCountdownView(session: FocusSession, now: number): CountdownV
   };
 }
 
+export function isWindowEffectivelyFocused(
+  windowFocused: boolean,
+  tabId: number,
+  activePopupTabId: number | null,
+): boolean {
+  return windowFocused || (activePopupTabId !== null && activePopupTabId === tabId);
+}
+
 export function snoozeSession(session: FocusSession, now: number): FocusSession {
   const status = deriveStatus('reminder_wait', session.pauseReasons);
   const shouldTick = session.pauseReasons.length === 0;

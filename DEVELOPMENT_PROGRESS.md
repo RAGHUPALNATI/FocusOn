@@ -8,10 +8,20 @@
 
 ## Status Summary
 
-All 8 V1 development phases, the production-readiness code audit, and GitHub release preparation are complete.
+All 8 V1 development phases, the production-readiness code audit, the live popup countdown fix, and GitHub release preparation are complete.
 
-- **Automated verification:** TypeScript check, **24/24** unit tests, production build, and release ZIP packaging all pass (re-verified during GitHub release preparation).
-- **Manual Chrome verification:** **Pending** (automated checks do not test live Chrome integration). See Section 8 of [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
+- **Automated verification:** TypeScript check, **29/29** unit tests, production build (`348.65 kB`), and release ZIP packaging (`107.35 kB`) all pass.
+- **Manual Chrome verification:** **Pending final re-test** after the popup-focus & live countdown fix (automated checks do not run inside a live Chrome popup). See Section 8 of [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
+
+---
+
+## Latest Timer & Countdown Changes
+
+- **Non-mutating popup reads (`services/timerService.ts`):** `getSessionForTab()` no longer rewrites `chrome.storage.local` or resets alarms every second; it only reconciles on expiry or missing `lastTickAt` self-heal.
+- **Reactive popup sync (`entrypoints/popup/App.tsx`):** Replaced 1-second `TIMER_GET` polling with `chrome.storage.onChanged` subscription on `fg_focus_sessions`, memoized `handleCountdownElapsed` with `useCallback`, and added unmount cleanup for notice timeouts.
+- **Windows Chrome popup focus fix (`entrypoints/popup/App.tsx`, `entrypoints/background.ts`, `services/timerService.ts`, `utils/timerState.ts`):** Added a lightweight `focuson-popup` runtime port reporting the open popup's `tabId` (plus `invokedFromPopup` on `TIMER_START`) and `isWindowEffectivelyFocused()` so Windows Chrome reporting the host browser window as unfocused while the extension popup is open no longer pauses the timer during live countdown viewing. Closing the popup disconnects the port and immediately re-syncs real OS window focus.
+- **Duplicate-interval guard (`components/FocusMode.tsx`):** Added `tickerIntervalRef`, removed `lastTickAt` from interval dependencies, switched to shared `getCountdownView()` and `isCounting()` helpers, updated `now` immediately on activation, and smoothed the progress bar (`transition-[width] duration-200 ease-linear`).
+- **Quality polish:** Added unmount timeout cleanup in `components/SettingsPanel.tsx` and defensive `typeof message.domain === 'string'` guards on `BLOCK_ADD`/`BLOCK_REMOVE` in `entrypoints/background.ts`.
 
 ---
 
@@ -46,11 +56,11 @@ All 8 V1 development phases, the production-readiness code audit, and GitHub rel
 | Suite | File | Tests | Result |
 | --- | --- | --- | --- |
 | Domain utils | `tests/domainUtils.test.ts` | 5 | Pass |
-| Timer state machine | `tests/timerState.test.ts` | 10 | Pass |
+| Timer state machine & live countdown | `tests/timerState.test.ts` | 15 | Pass |
 | YouTube classifier | `tests/youtubeClassifier.test.ts` | 9 | Pass |
-| **Total** | **`npm test`** | **24** | **24/24 Pass** |
+| **Total** | **`npm test`** | **29** | **29/29 Pass** |
 
-Also verified: `npm run compile` (0 errors), `npm run build` (`.output/chrome-mv3/`), and `npm run zip` (`.output/focuson-1.0.0-chrome.zip` with `manifest.json` at ZIP root).
+Also verified: `npm run compile` (0 errors), `npm run build` (`.output/chrome-mv3/`, `348.65 kB`), and `npm run zip` (`.output/focuson-1.0.0-chrome.zip`, `107.35 kB` with `manifest.json` at ZIP root).
 
 ---
 
