@@ -1,133 +1,254 @@
-# FocusOn — Smart Website Blocker & Tab Focus Timer
+<p align="center">
+  <img src="./assets/logo.svg" width="72" height="72" alt="FocusOn Logo" />
+</p>
 
-**FocusOn** is a lightweight, privacy-first Chrome Extension (Manifest V3) built to reduce digital distractions with two focused tools inside a clean white-and-violet toolbar popup:
+<h1 align="center">FocusOn</h1>
 
-1. **Block Sites** — Completely block distracting root domains and all their subdomains until manually unblocked.
-2. **Focus Mode** — Run custom-duration timers on individual browser tabs with recurring center-screen reminders and smart YouTube handling.
+<p align="center">
+  A lightweight, privacy-first Chrome extension (Manifest V3) to block distracting websites and run independent per-tab focus timers with gentle recurring reminders.
+</p>
 
-No separate dashboard. No account system. No analytics. Everything runs locally on your device.
+<p align="center">
+  <a href="https://github.com/RAGHUPALNATI/FocusOn/releases">Releases</a> ·
+  <a href="#install-focuson-no-coding-required">Install</a> ·
+  <a href="#developer-setup">Developer Setup</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="./RELEASE_GUIDE.md">Release Guide</a>
+</p>
+
+---
+
+## Overview
+
+**FocusOn** keeps productivity simple. There is no separate dashboard, no account system, no cloud backend, and no tracking. Everything works locally inside a compact white-and-violet toolbar popup with two focused tools:
+
+1. **Block Sites** — Permanently block distracting domains (and all of their subdomains) until you manually unblock them.
+2. **Focus Mode** — Start a custom-duration timer for an individual browser tab, with active-tab tracking, recurring center-screen reminders, and smart YouTube handling.
+
+> **Distribution note:** FocusOn is distributed directly through GitHub Releases for manual installation in Google Chrome. It is **not** published on the Chrome Web Store.
 
 ---
 
 ## Features
 
 ### Block Sites
-- Add any domain manually or block the active tab with one click.
-- Blocks the entire domain and its subdomains (e.g., `instagram.com`, `www.instagram.com`, `other.instagram.com`) without matching unrelated domains (e.g., `instagram.com.example.org`).
-- Powered by Chrome MV3 `declarativeNetRequest` dynamic rules with automatic restoration on browser restart.
-- Displays a clean custom blocked page with the blocked domain and a safe **Go back** button.
-- Unblock directly from the popup—even while viewing the blocked page.
-- **Priority rule:** Block Sites always overrides Focus Mode.
+- Block the current website with one click or enter any domain manually.
+- Blocks the entire domain and its subdomains (for example, blocking `instagram.com` also blocks `www.instagram.com` and `other.instagram.com`) without matching unrelated domains such as `instagram.com.example.org`.
+- Uses Chrome's native `declarativeNetRequest` dynamic rules so blocks apply immediately and persist after restarting Chrome.
+- Shows a clean custom blocked page (`This website is blocked.`) with the blocked domain and a safe **Go back to previous page** button.
+- Lets you unblock a site directly from the FocusOn popup—even while viewing the blocked page.
+- **Priority rule:** Block Sites always overrides Focus Mode. Focus Mode cannot start on a blocked domain, and blocking a site immediately cancels any active timer on that site.
 
-### Focus Mode
-- Individual **per-tab timers** (other tabs never inherit the session).
-- Enter any positive number of minutes for both session duration and reminder interval (including decimals for quick testing).
-- Custom personal reminder message.
-- Timestamp-based active-tab tracking: pauses automatically when switching tabs, losing window focus, or hiding the page; resumes seamlessly on return.
-- Survives popup close and Chrome MV3 service worker suspension via `chrome.storage.local` + `chrome.alarms`.
-- Closing the tab immediately deletes its session; reopening the site never auto-restarts a timer.
+### Focus Mode (Per-Tab Timers)
+- Each browser tab has its own independent timer—other tabs never inherit it.
+- Enter any positive number of minutes for both session duration and reminder interval (decimals such as `0.5` also work for quick testing), plus your own personal reminder message.
+- Tracks **active-tab time only**: timers pause automatically when you switch tabs, move focus away from the Chrome window, or hide the page, and resume when you return.
+- The popup can close while your timer keeps running in the background.
+- Built with timestamp-based calculations and `chrome.alarms` + `chrome.storage.local` to survive Chrome MV3 service worker suspension.
+- Closing a timed tab immediately deletes its session; reopening the same website never restarts the timer automatically.
 
 ### Recurring Reminders
-- On expiry, displays a Shadow-DOM-isolated center-screen overlay styled to match FocusOn.
-- **Okay** ends the session and stops all future reminders.
-- **Remind Me** dismisses the overlay and repeats after your configured interval of **active-tab time** until you click **Okay** or deactivate the session.
-- Re-displays automatically if the tab reloads while a reminder is due.
+- When time expires, FocusOn displays a clean Shadow-DOM-isolated modal in the center of that tab's webpage (`"Hey! Your time is up."`) with your custom message.
+- **Okay** dismisses the overlay, ends the session, and stops all future reminders.
+- **Remind Me** dismisses the overlay and waits for your configured reminder interval of **active-tab time** before showing the reminder again—repeating indefinitely until you click **Okay** or deactivate the session.
+- Both buttons are also available inside the FocusOn toolbar popup while a reminder is due.
+- Reloading a tab while a reminder is due re-displays the overlay automatically.
 
 ### Smart YouTube Handling
-- Modular classifier (`utils/youtubeClassifier.ts`) with a `YouTubeContentClassifier` interface so future AI classifiers can plug in without storing API keys in client code.
-- Initial `KeywordYouTubeClassifier` evaluates weighted metadata across title, description, channel name, and category.
-- **Educational content** pauses Focus Mode tracking and preserves remaining time.
-- **YouTube Shorts** and browsing feeds count separately as recreational.
-- **Uncertain videos** follow your Settings fallback (`Count time` or `Pause timer`)—FocusOn never claims AI understands the video.
-- Handles YouTube SPA navigation (`yt-navigate-finish` / `yt-page-data-updated`) without heavy DOM observers or resetting your timer.
-- Automatically pauses YouTube `<video>` playback when the reminder overlay appears and keeps it paused until you dismiss or snooze.
+- Uses a modular local classifier (`utils/youtubeClassifier.ts`) with a pluggable `YouTubeContentClassifier` interface (designed so optional future classifiers can integrate without embedding secret API keys in client code).
+- Scores publicly visible metadata from the page: video title, description (first 1,500 characters), channel name, and (when matching the current video ID) category metadata.
+- **Educational/productivity videos** (tutorials, courses, lectures, programming topics) pause Focus Mode tracking and preserve your remaining time.
+- **YouTube Shorts** (`/shorts/...`) and general YouTube browsing feeds count separately as recreational.
+- **Uncertain videos** follow your Settings preference: **Count time** (default) or **Pause timer**. FocusOn never claims AI understands video content.
+- Handles YouTube's single-page navigation (`yt-navigate-finish`, `yt-page-data-updated`, `popstate`) without heavy `MutationObserver` loops or resetting your timer.
+- Automatically pauses YouTube `<video>` playback when the reminder overlay appears and keeps playback paused until you click **Okay** or **Remind Me** (non-YouTube video playback is never touched).
 
 ---
 
-## Tech Stack
-
-- **Framework:** WXT (`0.21.5`), Chrome Extension Manifest V3
-- **UI:** React 19, TypeScript 5.9, Tailwind CSS v4, Lucide Icons
-- **Chrome APIs:** `storage`, `tabs`, `windows`, `declarativeNetRequest`, `alarms`, `scripting`, `runtime` messaging
-- **Local storage only:** Zero backend, zero tracking, zero external network requests.
-
----
-
-## Project Structure
+## How FocusOn Works
 
 ```text
-FocusOn/
-├── entrypoints/
-│   ├── popup/              # Toolbar popup (Block Sites, Focus Mode, Settings)
-│   ├── blocked/            # Custom blocked website page
-│   ├── background.ts       # Service worker (rules sync, tab timers, reminders)
-│   └── content.ts          # Visibility, reminder overlay, YouTube hooks
-├── components/
-│   ├── BlockSites.tsx
-│   ├── FocusMode.tsx
-│   ├── SettingsPanel.tsx
-│   ├── TimerInput.tsx
-│   └── ReminderOverlay.ts  # Lightweight Shadow-DOM reminder modal
-├── services/
-│   ├── blockingService.ts
-│   ├── timerService.ts
-│   ├── storageService.ts
-│   ├── tabService.ts
-│   └── youtubeService.ts
-├── utils/
-│   ├── domainUtils.ts
-│   ├── timerState.ts
-│   └── youtubeClassifier.ts
-├── types/index.ts
-├── tests/                  # Node built-in unit tests
-├── public/icon/            # 16, 32, 48, 128 PNG extension icons
-├── assets/logo.svg
-├── scripts/generate-icons.mjs
-├── wxt.config.ts
-├── package.json
-└── tsconfig.json
+Popup UI (React + Tailwind)
+   │  chrome.runtime messages (BLOCK_ADD, BLOCK_REMOVE, TIMER_START, etc.)
+   ▼
+Background Service Worker (MV3)
+   ├── Serialized blocking queue  ──► declarativeNetRequest rules ──► blocked.html
+   ├── Serialized timer queue     ──► chrome.storage.local + chrome.alarms
+   └── Active tab / window tracking ─► REMINDER_SHOW / REMINDER_HIDE
+                                          ▼
+                                   Content Script
+                                   ├── Shadow-DOM Reminder Overlay
+                                   ├── Page Visibility reporting
+                                   └── YouTube metadata check & playback lock
 ```
+
+All rules, preferences, and active tab sessions remain locally in your browser's `chrome.storage.local`.
 
 ---
 
-## Development & Build Commands
+## Technology Stack
+
+- **Extension Framework:** WXT (`0.21.5`) — Chrome Extension Manifest V3
+- **Frontend:** React 19, TypeScript 5.9, Tailwind CSS v4, Lucide Icons
+- **Browser APIs:** `chrome.storage`, `chrome.tabs`, `chrome.windows`, `chrome.declarativeNetRequest`, `chrome.alarms`, `chrome.scripting`, `chrome.runtime` messaging
+- **Testing:** Node.js built-in test runner (`node --test`)
+- **Backend / Accounts:** None
+
+---
+
+## Screenshots
+
+No screenshots are committed yet. Recommended screenshots to capture manually after testing (see [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md)):
+
+1. **Block Sites tab** inside the FocusOn popup.
+2. **Custom Blocked Page** (`This website is blocked.`) with domain badge.
+3. **Focus Mode setup** on YouTube showing the `Smart YT` badge.
+4. **Educational pause state** showing the green `Educational` badge and keyword check label.
+5. **Center-screen Reminder Overlay** (`Hey! Your time is up.`) with **Remind Me** and **Okay** buttons.
+
+---
+
+## Download
+
+Download the latest packaged build from the repository's Releases page:
+
+- **[GitHub Releases](https://github.com/RAGHUPALNATI/FocusOn/releases)** *(look for `focuson-1.0.0-chrome.zip` once a release is published)*
+
+If no release has been published yet, you can build the extension yourself using the [Developer Setup](#developer-setup) steps below.
+
+---
+
+## Install FocusOn (No Coding Required)
+
+1. Go to **[GitHub Releases](https://github.com/RAGHUPALNATI/FocusOn/releases)** and download the latest `focuson-*-chrome.zip` file from the release **Assets**.
+2. **Extract (unzip)** the downloaded file into a permanent folder on your computer (for example, `Documents\FocusOn`).
+   - Do not delete this folder after installing—Chrome loads the extension from it.
+   - Make sure the folder you select in step 6 directly contains `manifest.json`.
+3. Open Google Chrome and navigate to:
+   ```text
+   chrome://extensions/
+   ```
+4. Turn on **Developer mode** using the toggle in the top-right corner.
+5. Click **Load unpacked**.
+6. Select the extracted FocusOn folder (the folder containing `manifest.json`).
+7. Click the puzzle-piece Extensions icon in Chrome's toolbar and **pin FocusOn** for quick access.
+
+### How to Update FocusOn
+
+1. Download the newer `focuson-*-chrome.zip` from **[GitHub Releases](https://github.com/RAGHUPALNATI/FocusOn/releases)**.
+2. Extract it and **replace the files** inside your existing FocusOn folder (or extract to a new folder, remove the old unpacked entry in `chrome://extensions/`, and load the new folder).
+3. Open `chrome://extensions/` and click the **Reload** icon (↻) on the FocusOn card.
+4. Your blocked sites and preferences remain saved in Chrome's local storage.
+
+---
+
+## Developer Setup
+
+### Prerequisites
+- Node.js (tested on Node 24; LTS 20+ recommended)
+- npm
+- Google Chrome
+
+### Setup & Local Development
 
 ```bash
-# Install dependencies (cache stays in D:\FocusOn\.npm-cache via .npmrc)
+git clone https://github.com/RAGHUPALNATI/FocusOn.git
+cd FocusOn
 npm install
-
-# Run WXT development mode
 npm run dev
+```
 
-# Type-check with strict TypeScript
+Load `.output/chrome-mv3-dev` as an unpacked extension in `chrome://extensions/` when using `npm run dev` for hot reload. For everyday use or testing the release build, load `.output/chrome-mv3` after running `npm run build`.
+
+---
+
+## Build, Test, and Package Commands
+
+All available scripts from `package.json`:
+
+```bash
+# Type-check with strict TypeScript (tsc --noEmit)
 npm run compile
 
-# Run unit tests (domain matching, timer state machine, YouTube classifier)
+# Run automated unit tests (domain utils, timer state machine, YouTube classifier)
 npm test
 
-# Build production extension into .output/chrome-mv3/
+# Build the production MV3 extension into .output/chrome-mv3/
 npm run build
 
-# Create Chrome Web Store upload package (.output/focuson-1.0.0-chrome.zip)
+# Build and package .output/focuson-<version>-chrome.zip
 npm run zip
 
-# Regenerate extension PNG icons from pure Node script
+# Regenerate extension PNG icons from pure Node (no extra dependencies)
 node scripts/generate-icons.mjs
 ```
 
 ---
 
-## Installing Locally in Chrome
+## Permissions Explained
 
-1. Run `npm run build` inside `D:\FocusOn`.
-2. Open `chrome://extensions` in Google Chrome.
-3. Enable **Developer mode** (top-right toggle).
-4. Click **Load unpacked**.
-5. Select `D:\FocusOn\.output\chrome-mv3`.
-6. Pin **FocusOn** from the extensions puzzle-piece menu for quick access.
+FocusOn requests only the Chrome Manifest V3 permissions needed for its core features:
+
+| Permission | Why It Is Needed |
+| --- | --- |
+| `storage` | Saves your blocked domains, default timer preferences, and active per-tab timer state locally in `chrome.storage.local`. |
+| `tabs` | Reads the active tab's domain for the popup UI, pauses/resumes timers on tab switch, deletes sessions on tab close, and redirects open tabs when you block their domain. |
+| `declarativeNetRequest` | Enforces dynamic domain blocking rules locally in Chrome and redirects matching `main_frame` navigations to FocusOn's built-in `blocked.html` page. |
+| `alarms` | Wakes the MV3 service worker reliably so active timers and recurring reminders recover after service worker suspension. |
+| `scripting` | Injects FocusOn's lightweight content script into tabs that were already open before installing or reloading the extension so reminder overlays and YouTube checks still work. |
+| `<all_urls>` (host permission) | Required for `declarativeNetRequest` redirects to `blocked.html` on any domain you choose to block, and for displaying the Focus Mode reminder overlay on any website tab where you manually start a timer. |
 
 ---
 
 ## Privacy
 
-FocusOn stores blocked domains, preferences, and active tab session state strictly in `chrome.storage.local` on your computer. See [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) for full details.
+- **100% local storage:** Blocked domains, preferences, and active timer sessions live strictly in `chrome.storage.local` on your device.
+- **No external requests:** FocusOn makes zero `fetch`, `XMLHttpRequest`, `sendBeacon`, or `WebSocket` calls.
+- **No tracking or accounts:** No sign-in, no analytics, no telemetry, no browsing history collection.
+- **Easy removal:** Remove sites or stop timers inside the popup at any time; uninstalling FocusOn deletes all stored data.
+
+See [`PRIVACY_POLICY.md`](./PRIVACY_POLICY.md) for the full policy.
+
+---
+
+## Troubleshooting
+
+- **FocusOn doesn't show the overlay on a tab that was already open:** Reload the FocusOn card in `chrome://extensions/` and refresh the webpage. Tabs opened before installing or updating may need one refresh.
+- **Timer stays paused when I expect it to run:** Check the status badge inside the Focus Mode tab (`Paused · Tab inactive`, `Window unfocused`, `Page hidden`, or `Educational content`). Remember FocusOn tracks active-tab time while the Chrome window is focused.
+- **Cannot start Focus Mode on a website:** Focus Mode is disabled on internal browser pages (`chrome://`, `edge://`, `about:`) and on sites currently blocked in **Block Sites**.
+- **Blocked page still loads old cached content or didn't redirect:** Verify the domain is listed under **Block Sites** in the popup, then click the **Reload** icon on FocusOn in `chrome://extensions/` to force rule synchronization.
+- **YouTube misclassified a video:** Adjust **If YouTube video is uncertain** in FocusOn Settings (`Count time` or `Pause timer`), or customize keywords in `utils/youtubeClassifier.ts`.
+- **Changes after updating didn't appear:** Make sure you clicked the **Reload** button (↻) on FocusOn in `chrome://extensions/` after replacing the extracted files.
+
+---
+
+## Known Limitations
+
+- **OS sleep / forced Chrome exit:** Because timers use wall-clock timestamps (`now - lastTickAt`), time elapsed during OS sleep or abrupt browser exit without focus-loss/tab-close events is subtracted when Chrome wakes or restarts.
+- **Heuristic YouTube classification:** Content detection uses a local weighted keyword classifier based on visible DOM metadata—not semantic AI analysis. During YouTube SPA transitions, `<head>` metadata tags can lag behind, so FocusOn ignores stale `<head>` tags and relies on title, description, and channel text.
+- **Navigating a timed tab to `chrome://` / `about:` pages:** The session remains attached to the tab until you switch tabs, close the tab, or stop it from the popup (overlays cannot render on internal browser pages).
+- **Manual Chrome verification:** Automated tests cover pure business logic only (`domainUtils`, `timerState`, `youtubeClassifier`). Real Chrome integration behaviour should be smoke-tested manually using the checklist in [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
+
+---
+
+## Future Improvements
+
+- Optional user-configured external/AI classifier plugged into the existing `YouTubeContentClassifier` interface (`setYouTubeClassifier` in `services/youtubeService.ts`).
+- Keyboard focus trapping (`Tab`/`Shift+Tab`) inside the Shadow-DOM reminder overlay for enhanced accessibility.
+- Editable keyword lists for YouTube classification directly in Settings.
+- Automated Playwright/Puppeteer end-to-end tests against a real Chromium instance.
+
+---
+
+## Documentation
+
+- [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md) — Building, verifying, and publishing GitHub Releases.
+- [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md) — Full source audit, bug fixes, security review, and manual Chrome testing checklist.
+- [`DEVELOPMENT_PROGRESS.md`](./DEVELOPMENT_PROGRESS.md) — Phase history, automated vs. manual test status, and project notes.
+- [`PRIVACY_POLICY.md`](./PRIVACY_POLICY.md) — Local-only privacy policy and permission details.
+
+---
+
+## License
+
+No license file is currently included in this repository. All rights remain with the repository owner until a license is added.

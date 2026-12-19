@@ -1,76 +1,94 @@
 # FocusOn — Development Progress
 
-All source code, dependencies, npm cache (`.npm-cache/`), icons, build outputs, release ZIP, and documentation live strictly inside `D:\FocusOn`.
+**Repository:** `https://github.com/RAGHUPALNATI/FocusOn`  
+**Current Version:** `1.0.0`  
+**Distribution:** Public GitHub Releases (manual unpacked installation in Chrome — **not** Chrome Web Store)
 
-## Current Development Phase
+---
 
-**All 8 Phases Complete — Production Audit Complete (v1.0.0)**
+## Status Summary
 
-## Audit Status
+All 8 V1 development phases, the production-readiness code audit, and GitHub release preparation are complete.
 
-- Completed full source-code audit and published [PRODUCTION_AUDIT.md](./PRODUCTION_AUDIT.md).
-- Fixed **6 verified bugs** (timeout queue race condition, `ALARM_SAFETY_TICK` reset bug, `"react"`/`"reacts"` word-boundary false positive, stale YouTube `<head>` meta tags on SPA navigation, `startTimer` bounds/zero-ms guard, and expired-session `handleYouTubeContentState` short-circuit).
-- Expanded unit tests from **19** to **24** (all passing).
-- Rebuilt production extension (`.output/chrome-mv3/`, `345.53 kB`) and store archive (`.output/focuson-1.0.0-chrome.zip`, `106.50 kB`).
-- **Recommendation:** Code & build are clean; **Not Ready for Chrome Web Store submission until** manual Chrome smoke testing (Section 8 of `PRODUCTION_AUDIT.md`), hosted privacy policy URL, and store screenshots are completed.
+- **Automated verification:** TypeScript check, **24/24** unit tests, production build, and release ZIP packaging all pass (re-verified during GitHub release preparation).
+- **Manual Chrome verification:** **Pending** (automated checks do not test live Chrome integration). See Section 8 of [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
+
+---
 
 ## Completed Phases
 
-- [x] **Phase 1 — Project initialization**
-  - WXT (`0.21.5`), React (`19.3.1`), TypeScript (`5.9.3`), Tailwind CSS v4 (`4.3.5`), `lucide-react` (`1.94.0`), Manifest V3, icons, local npm cache.
-- [x] **Phase 2 — Popup UI**
-  - White-and-violet `380px` popup UI (`BlockSites`, `FocusMode`, `TimerInput`, `SettingsPanel`), `storageService.ts`, `tabService.ts`.
-- [x] **Phase 3 — Block Sites**
-  - `services/blockingService.ts` using Chrome `declarativeNetRequest` dynamic rules (`requestDomains`), startup/install/storage sync, custom `blocked.html` page, smart unblock from blocked page.
-- [x] **Phase 4 — Focus Mode (Per-Tab Timer Engine)**
-  - Pure timestamp-based state machine (`utils/timerState.ts`) and per-tab `services/timerService.ts` with tab/window/visibility pause & resume, SW suspension recovery via `chrome.alarms`, tab-close cleanup, and live popup countdown.
-- [x] **Phase 5 — Reminder System & Rename to FocusOn**
-  - Renamed entire project to **FocusOn** (`focuson`).
-  - Shadow-DOM-isolated center-screen reminder modal (`components/ReminderOverlay.ts`) with **Okay** and **Remind Me** recurring active-tab reminders and reload recovery.
-- [x] **Phase 6 — YouTube Special Functionality**
-  - Modular classifier architecture (`utils/youtubeClassifier.ts`, `services/youtubeService.ts`), Shorts/feed handling, SPA navigation, educational pause/resume, configurable uncertain fallback, and YouTube-only playback lock while reminder overlay is visible.
-- [x] **Phase 7 — Quality Assurance**
-  - Permission audit, zero-external-network privacy scan, `sender.id` message validation, capturing `play` lock for dynamically swapped YouTube videos, double-click snooze guard, inline error handling, `"test"` script.
-- [x] **Phase 8 — Production Release (v1.0.0)**
-  - Bumped extension version to `1.0.0` in `package.json`, `package-lock.json` (restoring transitive dependency `napi-windows-process-start-time` to `0.1.0`), and `wxt.config.ts`.
-  - Built production extension (`.output/chrome-mv3/`, `344.93 kB`) and Chrome Web Store package (`.output/focuson-1.0.0-chrome.zip`, `106.30 kB`).
-  - Added `README.md`, `PRIVACY_POLICY.md`, and `CHROME_WEB_STORE.md` (listing copy, single-purpose statement, permission justifications, screenshot checklist, publishing steps).
+- [x] **Phase 1 — Project initialization:** WXT (`0.21.5`), React (`19.3.1`), TypeScript (`5.9.3`), Tailwind CSS v4 (`4.3.5`), `lucide-react` (`1.94.0`), Manifest V3, generated PNG icons.
+- [x] **Phase 2 — Popup UI:** White-and-violet `380px` popup (`BlockSites`, `FocusMode`, `TimerInput`, `SettingsPanel`), `storageService.ts`, `tabService.ts`.
+- [x] **Phase 3 — Block Sites:** `services/blockingService.ts` using `declarativeNetRequest` dynamic rules (`requestDomains`), install/startup/storage sync, custom `blocked.html` page, smart unblock from blocked page.
+- [x] **Phase 4 — Focus Mode (Per-Tab Timer Engine):** Pure timestamp-based state machine (`utils/timerState.ts`) and per-tab `services/timerService.ts` with tab/window/visibility pause & resume, `chrome.alarms` recovery, tab-close cleanup, and live popup countdown.
+- [x] **Phase 5 — Reminder System & Rename to FocusOn:** Renamed project to **FocusOn** (`focuson`); built Shadow-DOM-isolated `components/ReminderOverlay.ts` with **Okay** and **Remind Me** recurring active-tab reminders and reload recovery.
+- [x] **Phase 6 — YouTube Special Functionality:** Modular classifier interface (`utils/youtubeClassifier.ts`, `services/youtubeService.ts`), Shorts/feed handling, SPA navigation, educational pause/resume, configurable uncertain fallback, and YouTube-only playback lock on expiry.
+- [x] **Phase 7 — Quality Assurance:** Permission audit, zero-external-network scan, `sender.id` validation, capturing `play` lock for dynamic YouTube videos, double-click snooze guard, inline error handling, `"test"` script.
+- [x] **Phase 8 — Production Audit & Release Prep (v1.0.0):**
+  - Fixed 6 code bugs found in full source audit (timeout race condition, safety alarm reset bug, `"react"`/`"reacts"` word-boundary bug, stale YouTube `<head>` meta tags on SPA navigation, `startTimer` bounds/zero-ms guard, expired-session `handleYouTubeContentState` short-circuit).
+  - Expanded unit test suite to **24 tests** across 5 suites.
+  - Prepared repository for public GitHub distribution: untracked machine-specific `.npmrc`, updated `.gitignore`, replaced `CHROME_WEB_STORE.md` with [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md), updated [`README.md`](./README.md), [`PRIVACY_POLICY.md`](./PRIVACY_POLICY.md), and [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
 
-## Features Implemented
+---
 
-- **Block Sites:** root + subdomain blocking via `declarativeNetRequest`, immediate open-tab redirect, custom blocked page, unblock from popup or blocked page, restart persistence.
-- **Focus Mode:** independent per-tab timers, custom positive duration & reminder interval, custom message, pause/resume on tab/window/visibility changes, SW suspension recovery, tab-close deletion, no auto-restart.
-- **Recurring Reminders:** Shadow-DOM center-screen modal, **Okay** ends session, **Remind Me** repeats indefinitely using active-tab time, reload recovery.
-- **YouTube Smart Handling:** weighted local keyword classifier (modular interface ready for future AI plugin), Shorts & browsing feed separation, educational pause/resume, configurable uncertain fallback, auto-pause & playback lock on expiry.
+## Implemented Features
+
+- **Block Sites:** Root + subdomain blocking via `declarativeNetRequest`, immediate open-tab redirect, custom blocked page with Go Back button, unblock from popup or blocked page, restart persistence, priority over Focus Mode.
+- **Focus Mode:** Independent per-tab timers, any positive duration & reminder interval, custom message, pause/resume on tab switch / window focus loss / page hidden, SW suspension recovery, tab-close deletion, no auto-restart on reopen.
+- **Recurring Reminders:** Shadow-DOM center-screen modal, **Okay** ends session, **Remind Me** repeats indefinitely using active-tab time, popup actions while expired, reload recovery.
+- **YouTube Smart Handling:** Local weighted keyword classifier (pluggable interface), separate Shorts & browsing feed handling, educational pause/resume, configurable uncertain fallback (`count` / `pause`), YouTube-only auto-pause & playback lock while overlay is open.
 - **Privacy & Security:** 100% local `chrome.storage.local`, zero external network calls, minimal MV3 permissions, validated internal extension messaging.
 
-## Features Not Yet Implemented
+---
 
-- None from the V1 specification. (Future enhancement idea: plug in an optional user-configured AI classifier using `setYouTubeClassifier` in `services/youtubeService.ts`.)
+## Automated Tests (Verified)
 
-## Files Created or Modified (Phase 8)
+| Suite | File | Tests | Result |
+| --- | --- | --- | --- |
+| Domain utils | `tests/domainUtils.test.ts` | 5 | Pass |
+| Timer state machine | `tests/timerState.test.ts` | 10 | Pass |
+| YouTube classifier | `tests/youtubeClassifier.test.ts` | 9 | Pass |
+| **Total** | **`npm test`** | **24** | **24/24 Pass** |
 
-- `package.json` (version `1.0.0`)
-- `package-lock.json` (root version `1.0.0`)
-- `wxt.config.ts` (version `1.0.0`)
-- `README.md` (new)
-- `PRIVACY_POLICY.md` (new)
-- `CHROME_WEB_STORE.md` (new)
-- `.output/focuson-1.0.0-chrome.zip` (generated release package, `106.30 kB`)
-- `DEVELOPMENT_PROGRESS.md` (updated)
+Also verified: `npm run compile` (0 errors), `npm run build` (`.output/chrome-mv3/`), and `npm run zip` (`.output/focuson-1.0.0-chrome.zip` with `manifest.json` at ZIP root).
 
-## Tests Performed
+---
 
-- `npm run compile` (`tsc --noEmit`) — passed with 0 errors.
-- `npm test` — 19/19 unit tests passed across 5 suites (`domainUtils`, `timerState`, `youtubeClassifier`).
-- `npm run build` (`wxt build`) — succeeded in 2.377 s (`344.93 kB`).
-- `npm run zip` (`wxt zip`) — succeeded in 73 ms (`.output/focuson-1.0.0-chrome.zip`, `106.30 kB`).
+## Manual Testing (Not Yet Completed)
 
-## Known Bugs
+These require testing in a live Google Chrome browser (see Section 8 of [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md)):
 
-- None known. Manual end-to-end Chrome smoke test and Web Store screenshot capture remain before uploading to the Chrome Web Store Developer Dashboard.
+- [ ] Website blocking (root + subdomains + unrelated domain non-match)
+- [ ] Website unblocking (from popup and from blocked page)
+- [ ] Chrome restart persistence for blocked rules
+- [ ] Per-tab timer isolation, pause/resume, tab close cleanup, no auto-restart
+- [ ] Center-screen reminder overlay (`Okay`, `Remind Me`, reload recovery, `scripting` fallback)
+- [ ] YouTube educational pause, SPA transitions, Shorts, uncertain fallback, video auto-pause/unlock
+- [ ] Service worker suspension and `chrome.alarms` recovery
 
-## Exact Next Steps
+---
 
-1. Load `D:\FocusOn\.output\chrome-mv3` in Chrome for a quick final personal smoke test across Block Sites, Focus Mode, Reminders, and YouTube.
-2. When ready to publish, follow `CHROME_WEB_STORE.md` to capture screenshots, host `PRIVACY_POLICY.md`, and upload `D:\FocusOn\.output\focuson-1.0.0-chrome.zip`.
+## Known Limitations
+
+- Wall-clock timer timestamps count OS sleep / forced browser exit gaps if focus-loss or tab-close events never fired.
+- Local keyword classifier is heuristic-based (not semantic AI) and ignores stale `<head>` tags during YouTube SPA navigation.
+- Navigating a timed tab to internal `chrome://` / `about:` pages leaves the session attached until you switch tabs, close the tab, or stop it from the popup.
+
+---
+
+## Future Improvements
+
+- Optional user-configured external/AI classifier plugged into `setYouTubeClassifier` (`services/youtubeService.ts`).
+- Keyboard focus trapping inside `components/ReminderOverlay.ts`.
+- Editable YouTube keyword lists inside Settings.
+- Automated end-to-end Chromium tests (e.g., Playwright).
+- Optional repository `LICENSE` file if you choose to license it openly.
+- Capture and add real UI screenshots to `README.md`.
+
+---
+
+## Next Steps
+
+1. Complete the manual Chrome testing checklist in [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
+2. Capture real screenshots (optional) and add them to the repo.
+3. Follow [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md) to commit changes, push to GitHub, create tag `v1.0.0`, and attach `.output/focuson-1.0.0-chrome.zip` to the GitHub Release.
