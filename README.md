@@ -266,6 +266,18 @@ See [`PRIVACY_POLICY.md`](./PRIVACY_POLICY.md) for the full policy.
 
 ---
 
+## Contributing
+
+Contributions, bug reports, and feature suggestions are welcome. Please read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for setup commands, testing steps, and pull request guidelines.
+
+---
+
+## Code of Conduct
+
+Everyone participating in this project is expected to follow our [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
+
+---
+
 ## License
 
 No license file is currently included in this repository. All rights remain with the repository owner until a license is added.
