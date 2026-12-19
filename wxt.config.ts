@@ -4,8 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: 'FocusGuard',
-    short_name: 'FocusGuard',
+    name: 'FocusOn',
+    short_name: 'FocusOn',
     description:
       'Block distracting websites and run tab-specific focus timers with gentle recurring reminders.',
     version: '0.1.0',
@@ -18,7 +18,7 @@ export default defineConfig({
     ],
     host_permissions: ['<all_urls>'],
     action: {
-      default_title: 'FocusGuard',
+      default_title: 'FocusOn',
     },
     web_accessible_resources: [
       {

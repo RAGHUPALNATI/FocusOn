@@ -1,6 +1,7 @@
 import { addBlockedSite, removeBlockedSite, syncBlockingRules } from '@/services/blockingService';
 import { STORAGE_KEYS } from '@/services/storageService';
 import {
+  acknowledgeReminder,
   getSessionForTab,
   handleDomainBlocked,
   handlePageVisibility,
@@ -8,6 +9,10 @@ import {
   handleTabUpdated,
   isTimerAlarm,
   reconcileAllSessions,
+  registerOnReminderDue,
+  registerOnReminderHide,
+  sendOverlayMessage,
+  snoozeReminder,
   startTimer,
   stopTimer,
   syncFocusFlags,
@@ -32,27 +37,47 @@ function enqueueTimer<T>(task: () => Promise<T>): Promise<T> {
 function scheduleRuleSync(reason: string) {
   void enqueueRule(async () => {
     const synced = await syncBlockingRules();
-    console.log(`[FocusGuard] Synced ${synced.length} blocking rule(s) (${reason}).`);
+    console.log(`[FocusOn] Synced ${synced.length} blocking rule(s) (${reason}).`);
   }).catch((err) => {
-    console.error(`[FocusGuard] Failed to sync blocking rules (${reason}):`, err);
+    console.error(`[FocusOn] Failed to sync blocking rules (${reason}):`, err);
   });
 }
 
 function scheduleTimerSync(reason: string) {
   void enqueueTimer(() => syncFocusFlags()).catch((err) => {
-    console.error(`[FocusGuard] Timer sync failed (${reason}):`, err);
+    console.error(`[FocusOn] Timer sync failed (${reason}):`, err);
   });
 }
 
 export default defineBackground(() => {
-  console.log('[FocusGuard] Background service worker initialized.');
+  console.log('[FocusOn] Background service worker initialized.');
+
+  // Wire center-screen reminder overlay lifecycle
+  registerOnReminderDue((session) => {
+    void sendOverlayMessage(
+      session.tabId,
+      {
+        type: 'REMINDER_SHOW',
+        payload: {
+          message: session.message,
+          reminderIntervalMs: session.reminderIntervalMs,
+          domain: session.domain,
+        },
+      },
+      true,
+    );
+  });
+
+  registerOnReminderHide((tabId) => {
+    void sendOverlayMessage(tabId, { type: 'REMINDER_HIDE' }, false);
+  });
 
   // Recover dynamic rules and persisted tab timers on every service worker startup
   scheduleRuleSync('worker-init');
   scheduleTimerSync('worker-init');
 
   chrome.runtime.onInstalled.addListener((details) => {
-    console.log('[FocusGuard] Installed/Updated:', details.reason);
+    console.log('[FocusOn] Installed/Updated:', details.reason);
     scheduleRuleSync(`onInstalled:${details.reason}`);
     scheduleTimerSync(`onInstalled:${details.reason}`);
   });
@@ -75,14 +100,14 @@ export default defineBackground(() => {
 
   chrome.tabs.onRemoved.addListener((tabId) => {
     void enqueueTimer(() => handleTabRemoved(tabId)).catch((err) => {
-      console.error('[FocusGuard] Failed to remove timer on tab close:', err);
+      console.error('[FocusOn] Failed to remove timer on tab close:', err);
     });
   });
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (changeInfo.url) {
       void enqueueTimer(() => handleTabUpdated(tabId, changeInfo)).catch((err) => {
-        console.error('[FocusGuard] Failed to handle tab URL update:', err);
+        console.error('[FocusOn] Failed to handle tab URL update:', err);
       });
     }
   });
@@ -94,7 +119,7 @@ export default defineBackground(() => {
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (isTimerAlarm(alarm.name)) {
       void enqueueTimer(() => reconcileAllSessions()).catch((err) => {
-        console.error('[FocusGuard] Alarm reconciliation failed:', err);
+        console.error('[FocusOn] Alarm reconciliation failed:', err);
       });
     }
   });
@@ -157,6 +182,23 @@ export default defineBackground(() => {
         return true;
       }
 
+      if (message?.type === 'TIMER_GET_SELF') {
+        const tabId = sender.tab?.id;
+        if (tabId === undefined) {
+          sendResponse({ ok: true, session: null });
+          return false;
+        }
+        void enqueueTimer(() => getSessionForTab(tabId))
+          .then((session) => sendResponse({ ok: true, session }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to load timer state',
+            }),
+          );
+        return true;
+      }
+
       if (message?.type === 'TIMER_START') {
         void enqueueTimer(() => startTimer(message.payload))
           .then((session) => sendResponse({ ok: true, session }))
@@ -181,11 +223,45 @@ export default defineBackground(() => {
         return true;
       }
 
+      if (message?.type === 'REMINDER_OKAY') {
+        const tabId = message.tabId ?? sender.tab?.id;
+        if (tabId === undefined) {
+          sendResponse({ ok: false, error: 'Missing tab ID' });
+          return false;
+        }
+        void enqueueTimer(() => acknowledgeReminder(tabId))
+          .then(() => sendResponse({ ok: true, session: null }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to dismiss reminder',
+            }),
+          );
+        return true;
+      }
+
+      if (message?.type === 'REMINDER_SNOOZE') {
+        const tabId = message.tabId ?? sender.tab?.id;
+        if (tabId === undefined) {
+          sendResponse({ ok: false, error: 'Missing tab ID' });
+          return false;
+        }
+        void enqueueTimer(() => snoozeReminder(tabId))
+          .then((session) => sendResponse({ ok: true, session }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Failed to snooze reminder',
+            }),
+          );
+        return true;
+      }
+
       if (message?.type === 'PAGE_VISIBILITY') {
         const tabId = sender.tab?.id;
         if (tabId !== undefined) {
           void enqueueTimer(() => handlePageVisibility(tabId, message.hidden)).catch((err) => {
-            console.error('[FocusGuard] Visibility update failed:', err);
+            console.error('[FocusOn] Visibility update failed:', err);
           });
         }
         return false;

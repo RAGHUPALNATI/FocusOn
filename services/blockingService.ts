@@ -99,7 +99,7 @@ export async function syncBlockingRules(sitesOverride?: BlockedSite[]): Promise<
 
 /**
  * Redirects any currently open tabs whose domain matches the newly blocked domain
- * straight to FocusGuard's blocked page (skipping extension internal pages).
+ * straight to FocusOn's blocked page (skipping extension internal pages).
  */
 export async function redirectMatchingTabs(blockedDomain: string): Promise<void> {
   const tabs = await chrome.tabs.query({});
@@ -154,7 +154,7 @@ export async function removeBlockedSite(domain: string): Promise<BlockedSite[]> 
   await saveBlockedSites(next);
   await syncBlockingRules(next);
 
-  // If the user currently has the FocusGuard blocked page open for this exact domain,
+  // If the user currently has the FocusOn blocked page open for this exact domain,
   // gently navigate those tabs back to the unblocked site.
   const tabs = await chrome.tabs.query({});
   const blockedPageBase = chrome.runtime.getURL('blocked.html');

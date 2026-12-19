@@ -154,3 +154,16 @@ export function setPauseReason(
     changed: true,
   };
 }
+
+export function snoozeSession(session: FocusSession, now: number): FocusSession {
+  const status = deriveStatus('reminder_wait', session.pauseReasons);
+  const shouldTick = session.pauseReasons.length === 0;
+  return {
+    ...session,
+    phase: 'reminder_wait',
+    status,
+    remainingMs: 0,
+    reminderRemainingMs: session.reminderIntervalMs,
+    lastTickAt: shouldTick ? now : null,
+  };
+}

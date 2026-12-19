@@ -34,6 +34,8 @@ interface FocusModeProps {
     message: string;
   }) => Promise<void>;
   onStopTimer: () => Promise<void>;
+  onOkayReminder: () => Promise<void>;
+  onRemindMe: () => Promise<void>;
 }
 
 function formatDuration(ms: number): string {
@@ -57,6 +59,8 @@ export function FocusMode({
   preferences,
   onStartTimer,
   onStopTimer,
+  onOkayReminder,
+  onRemindMe,
 }: FocusModeProps) {
   const [durationStr, setDurationStr] = useState(String(preferences.defaultDurationMinutes));
   const [intervalStr, setIntervalStr] = useState(
@@ -237,14 +241,34 @@ export function FocusMode({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onStopTimer}
-          className="mt-auto inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-fg-danger/30 bg-fg-danger/5 text-xs font-semibold text-fg-danger transition-colors hover:bg-fg-danger/12"
-        >
-          <Square className="h-3.5 w-3.5 fill-current" />
-          Deactivate Timer
-        </button>
+        {isExpired ? (
+          <div className="mt-auto grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onRemindMe}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-fg-border bg-fg-white text-xs font-semibold text-fg-text transition-colors hover:border-fg-violet/40 hover:bg-fg-violet-light hover:text-fg-violet"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              Remind Me
+            </button>
+            <button
+              type="button"
+              onClick={onOkayReminder}
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-fg-violet text-xs font-semibold text-fg-white shadow-xs transition-colors hover:bg-fg-violet-deep"
+            >
+              Okay
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onStopTimer}
+            className="mt-auto inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-fg-danger/30 bg-fg-danger/5 text-xs font-semibold text-fg-danger transition-colors hover:bg-fg-danger/12"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            Deactivate Timer
+          </button>
+        )}
       </div>
     );
   }

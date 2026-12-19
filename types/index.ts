@@ -60,8 +60,13 @@ export type ExtensionMessage =
   | { type: 'BLOCK_REMOVE'; domain: string }
   | { type: 'BLOCK_SYNC' }
   | { type: 'TIMER_GET'; tabId: number }
+  | { type: 'TIMER_GET_SELF' }
   | { type: 'TIMER_START'; payload: StartTimerPayload }
   | { type: 'TIMER_STOP'; tabId: number }
+  | { type: 'REMINDER_OKAY'; tabId?: number }
+  | { type: 'REMINDER_SNOOZE'; tabId?: number }
+  | { type: 'REMINDER_SHOW'; payload: { message: string; reminderIntervalMs: number; domain: string } }
+  | { type: 'REMINDER_HIDE' }
   | { type: 'PAGE_VISIBILITY'; hidden: boolean };
 
 export type BlockingResponse =

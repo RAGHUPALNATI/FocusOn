@@ -1,5 +1,5 @@
 /**
- * Domain normalization and validation helpers for FocusGuard.
+ * Domain normalization and validation helpers for FocusOn.
  * Ensures domains are clean hostnames without schemes, paths, or wildcards.
  */
 

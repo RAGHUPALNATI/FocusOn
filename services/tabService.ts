@@ -25,7 +25,7 @@ export async function getActiveTabInfo(): Promise<ActiveTabInfo> {
 
   const url = tab.url ?? null;
 
-  // Detect FocusGuard's own blocked page so the user can unblock that site from the popup
+  // Detect FocusOn's own blocked page so the user can unblock that site from the popup
   const blockedPageBase = chrome.runtime.getURL('blocked.html');
   if (url && url.startsWith(blockedPageBase)) {
     let blockedDomain: string | null = null;

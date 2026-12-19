@@ -50,7 +50,7 @@ export function BlockedPage() {
             />
           </svg>
         </div>
-        <span className="text-base font-semibold tracking-tight text-fg-text">FocusGuard</span>
+        <span className="text-base font-semibold tracking-tight text-fg-text">FocusOn</span>
       </div>
 
       {/* Main card */}
@@ -86,7 +86,7 @@ export function BlockedPage() {
 
         <p className="mt-6 text-xs leading-relaxed text-fg-muted">
           Need to visit this site? You can unblock it anytime from the{' '}
-          <span className="font-medium text-fg-text">FocusGuard</span> toolbar popup.
+          <span className="font-medium text-fg-text">FocusOn</span> toolbar popup.
         </p>
       </main>
     </div>

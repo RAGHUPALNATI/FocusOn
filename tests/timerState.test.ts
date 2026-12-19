@@ -6,6 +6,7 @@ import {
   getDisplayRemainingMs,
   getNextExpiryMs,
   setPauseReason,
+  snoozeSession,
 } from '../utils/timerState.ts';
 
 function makeSession(overrides: Partial<FocusSession> = {}): FocusSession {
@@ -113,5 +114,30 @@ describe('timerState', () => {
 
     const paused = setPauseReason(running, 'youtube_educational', true, 4_500).session;
     assert.equal(getDisplayRemainingMs(paused, 99_000), 26_500);
+  });
+
+  it('repeats reminder_wait indefinitely on snoozeSession until acknowledged', () => {
+    const due = makeSession({
+      phase: 'reminder_due',
+      status: 'expired',
+      remainingMs: 0,
+      reminderIntervalMs: 300_000,
+      reminderRemainingMs: 0,
+      lastTickAt: null,
+    });
+
+    const snooze1 = snoozeSession(due, 100_000);
+    assert.equal(snooze1.phase, 'reminder_wait');
+    assert.equal(snooze1.status, 'snoozed');
+    assert.equal(snooze1.reminderRemainingMs, 300_000);
+    assert.equal(snooze1.lastTickAt, 100_000);
+
+    const due2 = advanceSession(snooze1, 400_000);
+    assert.equal(due2.transitionedToDue, true);
+    assert.equal(due2.session.phase, 'reminder_due');
+
+    const snooze2 = snoozeSession(due2.session, 405_000);
+    assert.equal(snooze2.phase, 'reminder_wait');
+    assert.equal(snooze2.reminderRemainingMs, 300_000);
   });
 });

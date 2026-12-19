@@ -4,13 +4,14 @@ import {
   saveFocusSessions,
   type FocusSessionMap,
 } from './storageService';
-import type { FocusSession, PauseReason, StartTimerPayload } from '@/types';
+import type { ExtensionMessage, FocusSession, PauseReason, StartTimerPayload } from '@/types';
 import { isDomainMatch, normalizeDomain } from '@/utils/domainUtils';
 import {
   advanceSession,
   deriveStatus,
   getNextExpiryMs,
   setPauseReason,
+  snoozeSession,
 } from '@/utils/timerState';
 
 const ALARM_EXPIRY = 'fg_timer_expiry';
@@ -18,13 +19,21 @@ const ALARM_SAFETY_TICK = 'fg_timer_safety_tick';
 
 let activeExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
 let onDueListeners: Array<(session: FocusSession) => void> = [];
+let onHideListeners: Array<(tabId: number) => void> = [];
 
 /**
  * Registers a callback fired whenever a session reaches reminder_due.
- * Phase 5 hooks the center-screen ReminderOverlay dispatch here.
  */
 export function registerOnReminderDue(listener: (session: FocusSession) => void): void {
   onDueListeners.push(listener);
+}
+
+/**
+ * Registers a callback fired whenever a session is stopped or snoozed so any
+ * visible overlay on that tab is dismissed cleanly.
+ */
+export function registerOnReminderHide(listener: (tabId: number) => void): void {
+  onHideListeners.push(listener);
 }
 
 function notifyReminderDue(session: FocusSession): void {
@@ -32,7 +41,17 @@ function notifyReminderDue(session: FocusSession): void {
     try {
       listener(session);
     } catch (err) {
-      console.error('[FocusGuard] Reminder listener failed:', err);
+      console.error('[FocusOn] Reminder listener failed:', err);
+    }
+  }
+}
+
+function notifyReminderHide(tabId: number): void {
+  for (const listener of onHideListeners) {
+    try {
+      listener(tabId);
+    } catch (err) {
+      console.error('[FocusOn] Reminder hide listener failed:', err);
     }
   }
 }
@@ -49,9 +68,30 @@ function clearLocalTimeout(): void {
 }
 
 /**
- * Schedules both an exact in-memory timeout (for crisp sub-minute expiry while SW is awake)
- * and a Chrome alarm (for recovery after MV3 service worker suspension).
+ * Sends a reminder show/hide message to a tab. If the tab predates extension
+ * install/reload and has no content script yet, injects it once and retries.
  */
+export async function sendOverlayMessage(
+  tabId: number,
+  message: ExtensionMessage,
+  allowInject = false,
+): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    if (!allowInject) return;
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content-scripts/content.js'],
+      });
+      await chrome.tabs.sendMessage(tabId, message);
+    } catch {
+      // Tab may be closed or a restricted chrome:// page.
+    }
+  }
+}
+
 async function syncNextWakeup(sessions: FocusSessionMap, now: number): Promise<void> {
   clearLocalTimeout();
 
@@ -76,11 +116,8 @@ async function syncNextWakeup(sessions: FocusSessionMap, now: number): Promise<v
 
   const when = now + Math.max(200, soonestMs);
   await chrome.alarms.create(ALARM_EXPIRY, { when });
-
-  // Safety heartbeat so elapsed time gets flushed to storage even on long sessions
   await chrome.alarms.create(ALARM_SAFETY_TICK, { periodInMinutes: 0.5 });
 
-  // If the expiry is within the next 2 minutes, keep a local timeout for exact timing
   if (soonestMs <= 120_000) {
     activeExpiryTimeout = setTimeout(() => {
       activeExpiryTimeout = null;
@@ -89,9 +126,6 @@ async function syncNextWakeup(sessions: FocusSessionMap, now: number): Promise<v
   }
 }
 
-/**
- * Removes sessions for tabs that no longer exist or domains that are now blocked.
- */
 async function pruneDeadOrBlockedSessions(
   sessions: FocusSessionMap,
 ): Promise<{ sessions: FocusSessionMap; changed: boolean }> {
@@ -132,10 +166,6 @@ async function pruneDeadOrBlockedSessions(
   return { sessions: next, changed };
 }
 
-/**
- * Advances all running/snoozed sessions up to `now`, updates alarms,
- * and fires reminder-due callbacks for any transitions.
- */
 export async function reconcileAllSessions(now = Date.now()): Promise<FocusSessionMap> {
   const loaded = await getFocusSessions();
   const pruned = await pruneDeadOrBlockedSessions(loaded);
@@ -166,10 +196,6 @@ export async function reconcileAllSessions(now = Date.now()): Promise<FocusSessi
   return next;
 }
 
-/**
- * Re-evaluates tab_inactive and window_unfocused pause flags across all sessions
- * based on Chrome's real live tab/window focus state.
- */
 export async function syncFocusFlags(now = Date.now()): Promise<void> {
   const loaded = await getFocusSessions();
   const pruned = await pruneDeadOrBlockedSessions(loaded);
@@ -221,8 +247,6 @@ export async function syncFocusFlags(now = Date.now()): Promise<void> {
     const step2 = setPauseReason(step1.session, 'window_unfocused', !isWindowFocused, now);
     if (step2.transitionedToDue) dueSessions.push(step2.session);
 
-    // Clear stale page_hidden once tab is truly active & focused again if needed;
-    // visibilitychange from content script keeps this accurate too.
     if (step1.changed || step2.changed) {
       next[key] = step2.session;
       changed = true;
@@ -261,7 +285,6 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
     throw new Error('Reminder interval must be a positive number of minutes.');
   }
 
-  // Enforce Block Sites priority
   const blockedSites = await getBlockedSites();
   if (blockedSites.some((site) => isDomainMatch(normalizedDomain, site.domain))) {
     throw new Error('This website is blocked. Unblock it before starting Focus Mode.');
@@ -270,7 +293,6 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
   const sessions = await reconcileAllSessions();
   const key = String(payload.tabId);
 
-  // Prevent duplicate timer sessions on the same tab
   if (sessions[key]) {
     throw new Error('A Focus Mode timer is already active on this tab.');
   }
@@ -279,12 +301,8 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
   const win = await chrome.windows.get(tab.windowId);
 
   const pauseReasons: PauseReason[] = [];
-  if (!tab.active) {
-    pauseReasons.push('tab_inactive');
-  }
-  if (!win.focused) {
-    pauseReasons.push('window_unfocused');
-  }
+  if (!tab.active) pauseReasons.push('tab_inactive');
+  if (!win.focused) pauseReasons.push('window_unfocused');
 
   const now = Date.now();
   const durationMs = Math.round(payload.durationMinutes * 60_000);
@@ -315,15 +333,47 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
 export async function stopTimer(tabId: number): Promise<void> {
   const sessions = await getFocusSessions();
   const key = String(tabId);
+  const existed = key in sessions;
+
+  if (existed) {
+    delete sessions[key];
+    await saveFocusSessions(sessions);
+    await syncNextWakeup(sessions, Date.now());
+  }
+
+  notifyReminderHide(tabId);
+}
+
+export async function acknowledgeReminder(tabId: number): Promise<void> {
+  await stopTimer(tabId);
+}
+
+export async function snoozeReminder(tabId: number): Promise<FocusSession | null> {
+  const sessions = await getFocusSessions();
+  const key = String(tabId);
+  const session = sessions[key];
+  if (!session) {
+    notifyReminderHide(tabId);
+    return null;
+  }
+
+  const now = Date.now();
+  const updated = snoozeSession(session, now);
+  sessions[key] = updated;
+  await saveFocusSessions(sessions);
+  await syncNextWakeup(sessions, now);
+  notifyReminderHide(tabId);
+  return updated;
+}
+
+export async function handleTabRemoved(tabId: number): Promise<void> {
+  const sessions = await getFocusSessions();
+  const key = String(tabId);
   if (!(key in sessions)) return;
 
   delete sessions[key];
   await saveFocusSessions(sessions);
   await syncNextWakeup(sessions, Date.now());
-}
-
-export async function handleTabRemoved(tabId: number): Promise<void> {
-  await stopTimer(tabId);
 }
 
 export async function handleTabUpdated(
@@ -340,12 +390,12 @@ export async function handleTabUpdated(
   const nextDomain = normalizeDomain(changeInfo.url);
   if (!nextDomain) return;
 
-  // If tab navigated to a blocked site, Block Sites takes priority — remove timer.
   const blockedSites = await getBlockedSites();
   if (blockedSites.some((site) => isDomainMatch(nextDomain, site.domain))) {
     delete sessions[key];
     await saveFocusSessions(sessions);
     await syncNextWakeup(sessions, Date.now());
+    notifyReminderHide(tabId);
     return;
   }
 
@@ -381,9 +431,11 @@ export async function handlePageVisibility(tabId: number, hidden: boolean): Prom
 export async function handleDomainBlocked(blockedDomain: string): Promise<void> {
   const sessions = await getFocusSessions();
   let changed = false;
+  const removedTabIds: number[] = [];
 
   for (const [key, session] of Object.entries(sessions)) {
     if (isDomainMatch(session.domain, blockedDomain)) {
+      removedTabIds.push(session.tabId);
       delete sessions[key];
       changed = true;
     }
@@ -392,6 +444,9 @@ export async function handleDomainBlocked(blockedDomain: string): Promise<void> 
   if (changed) {
     await saveFocusSessions(sessions);
     await syncNextWakeup(sessions, Date.now());
+    for (const tabId of removedTabIds) {
+      notifyReminderHide(tabId);
+    }
   }
 }
 

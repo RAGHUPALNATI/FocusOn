@@ -1,73 +1,75 @@
-# FocusGuard — Development Progress
+# FocusOn — Development Progress
 
 All source code, dependencies, npm cache (`.npm-cache/`), icons, and build outputs live strictly inside `D:\FocusOn`.
 
 ## Current Development Phase
 
-**Phase 4 — Focus Mode (Complete)**
+**Phase 5 — Reminder System & FocusOn Rename (Complete)**
 
 ## Completed Phases
 
 - [x] **Phase 1 — Project initialization**
   - WXT (`0.21.5`), React (`19.3.1`), TypeScript (`5.9.3`), Tailwind CSS v4 (`4.3.5`), `lucide-react` (`1.94.0`), Manifest V3, icons, local npm cache.
 - [x] **Phase 2 — Popup UI**
-  - Complete white-and-violet `380px` popup UI (`BlockSites`, `FocusMode`, `TimerInput`, `SettingsPanel`), `storageService.ts`, `tabService.ts`.
+  - White-and-violet `380px` popup UI (`BlockSites`, `FocusMode`, `TimerInput`, `SettingsPanel`), `storageService.ts`, `tabService.ts`.
 - [x] **Phase 3 — Block Sites**
   - `services/blockingService.ts` using Chrome `declarativeNetRequest` dynamic rules (`requestDomains`), startup/install/storage sync, custom `blocked.html` page, smart unblock from blocked page, `tests/domainUtils.test.ts` (5/5 passing).
 - [x] **Phase 4 — Focus Mode (Per-Tab Timer Engine)**
-  - Created pure timestamp-based state machine in `utils/timerState.ts` supporting `focus`, `reminder_wait`, and `reminder_due` phases plus multi-reason pause tracking (`tab_inactive`, `window_unfocused`, `page_hidden`, `youtube_educational`).
-  - Created `services/timerService.ts` managing per-tab `FocusSession` objects keyed strictly by `tabId` in `chrome.storage.local`.
-  - Wired `chrome.tabs.onActivated`, `chrome.tabs.onRemoved`, `chrome.tabs.onUpdated`, `chrome.windows.onFocusChanged`, `chrome.alarms.onAlarm`, and content-script `PAGE_VISIBILITY` reporting.
-  - Uses dual wakeup (`chrome.alarms` for MV3 service worker suspension recovery + short in-memory `setTimeout` for sub-minute exactness while awake) and flushes elapsed time on every event.
-  - Enforces Block Sites priority (prevents starting on blocked sites and deletes active sessions if a domain becomes blocked or tab navigates to one).
-  - Prevents duplicate sessions on the same tab; deletes sessions immediately on tab close; never auto-restarts on reopen.
-  - Connected `FocusMode.tsx` and `App.tsx` to live background state with smooth `250ms` display interpolation and pause-reason badges.
-  - Added automated unit tests in `tests/timerState.test.ts` (6/6 passing).
+  - Pure timestamp-based state machine (`utils/timerState.ts`) and per-tab `services/timerService.ts` with tab/window/visibility pause & resume, SW suspension recovery via `chrome.alarms`, tab-close cleanup, and live popup countdown.
+- [x] **Phase 5 — Reminder System & Rename to FocusOn**
+  - Renamed all project references from `FocusGuard` / `focusguard` to **`FocusOn`** / **`focuson`** (`package.json`, `package-lock.json`, `wxt.config.ts`, popup UI, blocked page, logs, comments, titles).
+  - Created Shadow-DOM-isolated center-screen reminder modal (`components/ReminderOverlay.ts`) — zero host-CSS leakage, XSS-safe `textContent` rendering, accessible dialog focus, FocusOn white-and-violet theme, **Okay** and **Remind Me** buttons (content script total size only `9.37 kB`).
+  - Added `snoozeSession` in `utils/timerState.ts` and `acknowledgeReminder`, `snoozeReminder`, `registerOnReminderDue`, `registerOnReminderHide`, and `sendOverlayMessage` (with `chrome.scripting` fallback for pre-existing tabs) in `services/timerService.ts`.
+  - Wired `REMINDER_OKAY`, `REMINDER_SNOOZE`, `REMINDER_SHOW`, `REMINDER_HIDE`, and `TIMER_GET_SELF` (re-displays due overlay if page reloads).
+  - Added **Remind Me** and **Okay** buttons directly inside the popup `FocusMode` view when `Time's up` is active.
+  - Added recurring snooze unit test in `tests/timerState.test.ts` (12/12 total passing).
 
 ## Features Implemented
 
-- Independent per-tab Focus Mode timers (other tabs never inherit).
-- Pause/resume on tab switch, window focus loss, and page hidden state.
-- Timestamp-based countdown surviving popup close and MV3 service worker suspension.
-- Tab-close session deletion and no auto-restart when reopening a website.
-- Block Sites priority over Focus Mode.
-- Live countdown display and clear pause-reason badge inside the popup.
-- All Phase 1–3 features.
+- Consistent **FocusOn** branding across manifest, popup, blocked page, overlay, logs, and package metadata.
+- Center-screen reminder overlay on expiry isolated via Shadow DOM.
+- **Okay** dismisses overlay, ends session, and stops all future reminders.
+- **Remind Me** dismisses overlay and repeats indefinitely after the configured reminder interval of **active-tab time**.
+- Overlay automatically re-appears if the tab reloads while a reminder is due, and disappears immediately if stopped from the popup or if the site becomes blocked.
+- All Phase 1–4 features.
 
 ## Features Not Yet Implemented
 
-- Phase 5: Center-screen `components/ReminderOverlay.tsx` (Shadow DOM isolated so host site CSS never breaks it) with `Okay` and `Remind Me` recurring active-tab reminders, injected reliably into the active tab (including already-open tabs via `chrome.scripting` fallback).
-- Phase 6: `services/youtubeService.ts` metadata extraction, configurable keyword classifier, SPA navigation & Shorts handling, educational pause/resume, and automatic video pause on timer expiry.
+- Phase 6: `services/youtubeService.ts` metadata extraction, configurable keyword classifier (designed so an AI classifier can plug in later without secret keys in client code), SPA navigation & Shorts handling, educational pause/resume (`youtube_educational` pause reason already supported!), and automatic video pause on timer expiry.
 - Phase 7: Full QA, edge-case testing, permission audit, and performance checks.
 - Phase 8: Production ZIP package, Chrome Web Store copy, screenshots, and publishing docs.
 
 ## Files Created or Modified
 
-- `utils/timerState.ts` (new)
-- `services/timerService.ts` (new)
-- `tests/timerState.test.ts` (new)
-- `types/index.ts` (added `SessionPhase`, `StartTimerPayload`, timer messages)
-- `services/storageService.ts` (added `focusSessions` storage helpers)
-- `entrypoints/content.ts` (reports `PAGE_VISIBILITY` via `visibilitychange`)
-- `entrypoints/background.ts` (wired tab/window/alarm/timer listeners with separate serialized queues)
-- `components/FocusMode.tsx` (live interpolated countdown, pause-reason pill, error handling)
-- `entrypoints/popup/App.tsx` (connected `TIMER_GET`, `TIMER_START`, `TIMER_STOP`, 1s sync)
+- `components/ReminderOverlay.ts` (new)
+- `types/index.ts` (added reminder & `TIMER_GET_SELF` messages)
+- `utils/timerState.ts` (added `snoozeSession`)
+- `services/timerService.ts` (reminder lifecycle, overlay dispatch + scripting fallback)
+- `entrypoints/content.ts` (duplicate-injection guard, overlay presentation, reload recovery)
+- `entrypoints/background.ts` (reminder listeners/handlers, FocusOn log branding)
+- `components/FocusMode.tsx` (expired state `Remind Me` / `Okay` buttons)
+- `entrypoints/popup/App.tsx` (reminder actions, FocusOn branding)
+- `entrypoints/popup/index.html`, `entrypoints/blocked/index.html`, `entrypoints/blocked/BlockedPage.tsx` (FocusOn branding)
+- `wxt.config.ts`, `package.json`, `package-lock.json`, `services/blockingService.ts`, `services/tabService.ts`, `utils/domainUtils.ts` (FocusOn rename)
+- `tests/timerState.test.ts` (added recurring snooze test)
 - `DEVELOPMENT_PROGRESS.md` (updated)
 
 ## Tests Performed
 
+- Verified 0 remaining `FocusGuard` matches across source files.
 - `npm run compile` (`tsc --noEmit`) — passed with 0 errors.
-- `npm run build` (`wxt build`) — succeeded in 2.411 s (`.output/chrome-mv3/`, total size `320.37 kB`).
-- `node --test tests/domainUtils.test.ts tests/timerState.test.ts` — 11/11 tests passed across 4 suites.
+- `npm run build` (`wxt build`) — succeeded in 1.953 s (`.output/chrome-mv3/`, `335.37 kB` total, content script `9.37 kB`).
+- `node --test tests/domainUtils.test.ts tests/timerState.test.ts` — 12/12 tests passed across 4 suites.
 
 ## Known Bugs
 
-- None in Phase 4. (On expiry, the session transitions to `Time's up` / `reminder_due` in the popup; the center-screen webpage reminder modal arrives in Phase 5.)
+- None in Phase 5.
 
 ## Exact Next Steps
 
-1. Start **Phase 5 — Reminder System**:
-   - Create `components/ReminderOverlay.tsx` (isolated in a Shadow DOM container on the webpage with white/violet styling, heading `"Hey! Your time is up."`, custom user message, **Okay** button, and **Remind Me** button).
-   - Add `REMINDER_OKAY`, `REMINDER_SNOOZE`, `REMINDER_SHOW`, and `REMINDER_HIDE` messages.
-   - Hook `registerOnReminderDue` in `entrypoints/background.ts` to push the overlay to the target tab (re-injecting content script via `chrome.scripting` if needed on tabs opened before reload) and re-sync when switching back to a `reminder_due` tab.
-   - Ensure **Okay** deletes the session and stops all future reminders; **Remind Me** transitions to `reminder_wait` using active-tab time and repeats indefinitely until **Okay** or deactivation.
+1. Start **Phase 6 — YouTube Special Functionality**:
+   - Create `services/youtubeService.ts` with a modular `YouTubeClassifier` interface so an AI classifier can replace/extend the configurable keyword classifier in the future (no secret API keys in client code).
+   - Extract video title, description, channel name, category metadata, and Shorts detection cleanly (handling YouTube SPA navigation via `yt-navigate-finish` + debounced fallback without heavy MutationObservers).
+   - Report classification updates (`YOUTUBE_CONTENT_STATE`) to background so educational videos toggle the `youtube_educational` pause reason cleanly, preserving remaining time and respecting the user's uncertain-fallback preference (`Count time` / `Pause timer`).
+   - Automatically pause `<video>` playback on YouTube when a recreational video hits timer expiry and keep it paused while the FocusOn reminder overlay is visible.
+   - Add unit tests for the modular YouTube classifier (educational, recreational, Shorts, uncertain fallback).

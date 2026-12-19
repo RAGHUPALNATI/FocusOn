@@ -111,7 +111,7 @@ export default function App() {
   async function sendBlockingMessage(message: ExtensionMessage): Promise<BlockedSite[]> {
     const response = (await chrome.runtime.sendMessage(message)) as BlockingResponse | undefined;
     if (!response || !response.ok) {
-      throw new Error(response?.error ?? 'Could not communicate with FocusGuard background.');
+      throw new Error(response?.error ?? 'Could not communicate with FocusOn background.');
     }
     return response.sites;
   }
@@ -142,7 +142,7 @@ export default function App() {
   async function sendTimerMessage(message: ExtensionMessage): Promise<FocusSession | null> {
     const response = (await chrome.runtime.sendMessage(message)) as TimerResponse | undefined;
     if (!response || !response.ok) {
-      throw new Error(response?.error ?? 'Could not communicate with FocusGuard background.');
+      throw new Error(response?.error ?? 'Could not communicate with FocusOn background.');
     }
     return response.session;
   }
@@ -178,6 +178,20 @@ export default function App() {
     flashNotice('Focus timer deactivated');
   }
 
+  async function handleOkayReminder() {
+    if (tabInfo.tabId === null) return;
+    await sendTimerMessage({ type: 'REMINDER_OKAY', tabId: tabInfo.tabId });
+    setSession(null);
+    flashNotice('Focus session completed');
+  }
+
+  async function handleRemindMe() {
+    if (tabInfo.tabId === null) return;
+    const nextSession = await sendTimerMessage({ type: 'REMINDER_SNOOZE', tabId: tabInfo.tabId });
+    setSession(nextSession);
+    flashNotice('Reminder snoozed');
+  }
+
   const isCurrentBlocked =
     tabInfo.domain !== null &&
     blockedSites.some((site) => isDomainMatch(tabInfo.domain!, site.domain));
@@ -205,7 +219,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-[15px] leading-tight font-semibold tracking-tight text-fg-text">
-              FocusGuard
+              FocusOn
             </h1>
             <p className="text-[11px] text-fg-muted">Stay focused on what matters</p>
           </div>
@@ -228,7 +242,7 @@ export default function App() {
 
       {/* Navigation Tabs */}
       {!showSettings && (
-        <nav className="px-4 pt-3" aria-label="FocusGuard sections">
+        <nav className="px-4 pt-3" aria-label="FocusOn sections">
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-fg-border bg-fg-soft p-1">
             <button
               type="button"
@@ -288,6 +302,8 @@ export default function App() {
             preferences={preferences}
             onStartTimer={handleStartTimer}
             onStopTimer={handleStopTimer}
+            onOkayReminder={handleOkayReminder}
+            onRemindMe={handleRemindMe}
           />
         )}
 
