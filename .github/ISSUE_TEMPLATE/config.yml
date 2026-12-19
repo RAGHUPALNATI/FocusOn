@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: README & Installation Guide
+    url: https://github.com/RAGHUPALNATI/FocusOn#readme
+    about: Setup instructions, troubleshooting, permissions, and known limitations.
+  - name: Contribution Guidelines
+    url: https://github.com/RAGHUPALNATI/FocusOn/blob/main/CONTRIBUTING.md
+    about: How to fork, test changes, and submit a pull request to FocusOn.

@@ -1,0 +1,51 @@
+name: Feature Request
+description: Suggest an improvement or new idea for FocusOn
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FocusOn stays lightweight, local-only, and free of separate dashboards, accounts, or analytics.
+
+  - type: input
+    id: feature-title
+    attributes:
+      label: Feature title
+      description: A short summary of your idea.
+      placeholder: e.g. Keyboard shortcut to pause/resume focus timer
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What problem would this feature solve or what workflow would it improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this feature working in FocusOn.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative approaches or workarounds you have tried or thought about.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add mockups, examples, or notes (including any extra Chrome permissions it might require).
+    validations:
+      required: false
