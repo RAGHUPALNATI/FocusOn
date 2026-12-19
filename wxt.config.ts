@@ -8,7 +8,7 @@ export default defineConfig({
     short_name: 'FocusOn',
     description:
       'Block distracting websites and run tab-specific focus timers with gentle recurring reminders.',
-    version: '0.1.0',
+    version: '1.0.0',
     permissions: [
       'storage',
       'tabs',
