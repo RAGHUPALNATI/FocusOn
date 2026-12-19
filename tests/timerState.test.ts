@@ -3,8 +3,10 @@ import { describe, it } from 'node:test';
 import type { FocusSession } from '../types/index.ts';
 import {
   advanceSession,
+  deriveStatus,
   getDisplayRemainingMs,
   getNextExpiryMs,
+  isCounting,
   setPauseReason,
   snoozeSession,
 } from '../utils/timerState.ts';
@@ -139,5 +141,45 @@ describe('timerState', () => {
     const snooze2 = snoozeSession(due2.session, 405_000);
     assert.equal(snooze2.phase, 'reminder_wait');
     assert.equal(snooze2.reminderRemainingMs, 300_000);
+  });
+
+  it('guards against backward clock jumps and self-heals null lastTickAt', () => {
+    const start = makeSession({ remainingMs: 40_000, lastTickAt: 50_000 });
+    const backward = advanceSession(start, 10_000);
+    assert.equal(backward.session.remainingMs, 40_000);
+    assert.equal(backward.session.lastTickAt, 10_000);
+
+    const missingTick = makeSession({ remainingMs: 40_000, lastTickAt: null });
+    const healed = advanceSession(missingTick, 100_000);
+    assert.equal(healed.changed, true);
+    assert.equal(healed.session.lastTickAt, 100_000);
+    assert.equal(healed.session.remainingMs, 40_000);
+  });
+
+  it('snoozeSession stays paused if pause reasons are already active', () => {
+    const duePaused = makeSession({
+      phase: 'reminder_due',
+      status: 'expired',
+      pauseReasons: ['tab_inactive'],
+      lastTickAt: null,
+    });
+    const snoozed = snoozeSession(duePaused, 50_000);
+    assert.equal(snoozed.phase, 'reminder_wait');
+    assert.equal(snoozed.status, 'paused');
+    assert.equal(snoozed.lastTickAt, null);
+    assert.equal(isCounting(snoozed), false);
+    assert.equal(deriveStatus('reminder_due', ['tab_inactive']), 'expired');
+  });
+
+  it('keeps setPauseReason idempotent for duplicate add/remove', () => {
+    const start = makeSession();
+    const paused = setPauseReason(start, 'page_hidden', true, 11_000).session;
+    const dupAdd = setPauseReason(paused, 'page_hidden', true, 20_000);
+    assert.deepEqual(dupAdd.session.pauseReasons, ['page_hidden']);
+    assert.equal(dupAdd.session.remainingMs, 50_000);
+
+    const dupRemove = setPauseReason(start, 'page_hidden', false, 11_000);
+    assert.deepEqual(dupRemove.session.pauseReasons, []);
+    assert.equal(dupRemove.session.remainingMs, 50_000);
   });
 });

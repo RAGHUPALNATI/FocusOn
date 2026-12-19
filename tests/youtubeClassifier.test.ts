@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   KeywordYouTubeClassifier,
   extractYouTubeVideoId,
+  isYouTubeHost,
   isYouTubeShortsUrl,
   isYouTubeWatchUrl,
   shouldPauseForClassification,
@@ -107,11 +108,55 @@ describe('youtubeClassifier', () => {
   });
 
   it('parses watch, live, and shorts URLs accurately', () => {
+    assert.equal(isYouTubeHost('youtube.com'), true);
+    assert.equal(isYouTubeHost('m.youtube.com'), true);
+    assert.equal(isYouTubeHost('notyoutube.com'), false);
+    assert.equal(isYouTubeHost('youtube.com.evil.org'), false);
     assert.equal(isYouTubeWatchUrl('https://www.youtube.com/watch?v=abc'), true);
+    assert.equal(isYouTubeWatchUrl('https://www.youtube.com/live/live123'), true);
     assert.equal(isYouTubeWatchUrl('https://www.youtube.com/shorts/abc'), false);
     assert.equal(isYouTubeShortsUrl('https://www.youtube.com/shorts/abc'), true);
     assert.equal(extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
     assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/shortId123'), 'shortId123');
+    assert.equal(extractYouTubeVideoId('https://www.youtube.com/live/liveId99'), 'liveId99');
     assert.equal(extractYouTubeVideoId('https://example.com/watch?v=123'), null);
+  });
+
+  it('does not confuse "reacts to" reaction videos with React programming keyword', () => {
+    const reaction = classifier.classify(
+      makeMeta({
+        title: 'My Grandma Reacts to My New Haircut',
+        description: 'Just having fun with family.',
+        channelName: 'Alex Vlogs',
+      }),
+    );
+    assert.equal(reaction.kind, 'recreational');
+
+    const reactCourse = classifier.classify(
+      makeMeta({
+        title: 'React Hooks Full Course',
+        description: 'Frontend web development tutorial.',
+      }),
+    );
+    assert.equal(reactCourse.kind, 'educational');
+  });
+
+  it('supports custom keyword classifier configs', () => {
+    const custom = new KeywordYouTubeClassifier({
+      educationalKeywords: ['organic chemistry'],
+      recreationalKeywords: ['speedrun'],
+      educationalChannels: [],
+      educationalCategories: [],
+      recreationalCategories: [],
+      decisionThreshold: 2,
+    });
+    assert.equal(
+      custom.classify(makeMeta({ title: 'Organic Chemistry Basics' })).kind,
+      'educational',
+    );
+    assert.equal(
+      custom.classify(makeMeta({ title: 'Mario Speedrun World Record' })).kind,
+      'recreational',
+    );
   });
 });

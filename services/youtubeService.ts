@@ -86,7 +86,12 @@ export function extractYouTubeMetadata(): YouTubeVideoMetadata {
     };
   }
 
-  const ld = readJsonLdMetadata();
+  // On YouTube SPA navigation, static <head> meta/JSON-LD tags can stay stale from
+  // the previous video. Only trust them when og:url matches the current video ID.
+  const ogUrl = readMetaContent(['meta[property="og:url"]']);
+  const ogVideoId = ogUrl ? extractYouTubeVideoId(ogUrl) : null;
+  const headMetaMatchesCurrent = Boolean(videoId && ogVideoId && ogVideoId === videoId);
+  const ld = headMetaMatchesCurrent ? readJsonLdMetadata() : {};
 
   const title =
     getText([
@@ -95,8 +100,9 @@ export function extractYouTubeMetadata(): YouTubeVideoMetadata {
       '#title h1 yt-formatted-string',
       'h1.title',
     ]) ||
-    readMetaContent(['meta[property="og:title"]', 'meta[name="title"]']) ||
-    ld.title ||
+    (headMetaMatchesCurrent
+      ? readMetaContent(['meta[property="og:title"]', 'meta[name="title"]']) || ld.title
+      : '') ||
     document.title.replace(/\s*-\s*YouTube$/i, '').trim();
 
   const description =
@@ -106,8 +112,10 @@ export function extractYouTubeMetadata(): YouTubeVideoMetadata {
       'ytd-text-inline-expander#description-inline-expander',
       '#description',
     ]) ||
-    readMetaContent(['meta[property="og:description"]', 'meta[name="description"]']) ||
-    ld.description ||
+    (headMetaMatchesCurrent
+      ? readMetaContent(['meta[property="og:description"]', 'meta[name="description"]']) ||
+        ld.description
+      : '') ||
     '';
 
   const channelName =
@@ -121,9 +129,7 @@ export function extractYouTubeMetadata(): YouTubeVideoMetadata {
     '';
 
   const category =
-    readMetaContent(['meta[itemprop="genre"]']) ||
-    ld.genre ||
-    '';
+    (headMetaMatchesCurrent ? readMetaContent(['meta[itemprop="genre"]']) || ld.genre : '') || '';
 
   return {
     url,

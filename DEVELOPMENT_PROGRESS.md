@@ -4,7 +4,15 @@ All source code, dependencies, npm cache (`.npm-cache/`), icons, build outputs, 
 
 ## Current Development Phase
 
-**All 8 Phases Complete — Release v1.0.0 Ready**
+**All 8 Phases Complete — Production Audit Complete (v1.0.0)**
+
+## Audit Status
+
+- Completed full source-code audit and published [PRODUCTION_AUDIT.md](./PRODUCTION_AUDIT.md).
+- Fixed **6 verified bugs** (timeout queue race condition, `ALARM_SAFETY_TICK` reset bug, `"react"`/`"reacts"` word-boundary false positive, stale YouTube `<head>` meta tags on SPA navigation, `startTimer` bounds/zero-ms guard, and expired-session `handleYouTubeContentState` short-circuit).
+- Expanded unit tests from **19** to **24** (all passing).
+- Rebuilt production extension (`.output/chrome-mv3/`, `345.53 kB`) and store archive (`.output/focuson-1.0.0-chrome.zip`, `106.50 kB`).
+- **Recommendation:** Code & build are clean; **Not Ready for Chrome Web Store submission until** manual Chrome smoke testing (Section 8 of `PRODUCTION_AUDIT.md`), hosted privacy policy URL, and store screenshots are completed.
 
 ## Completed Phases
 

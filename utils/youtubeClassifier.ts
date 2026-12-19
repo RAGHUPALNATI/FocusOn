@@ -219,8 +219,8 @@ function countKeywordHits(text: string, keywords: string[]): number {
     const trimmed = kw.trim().toLowerCase();
     if (!trimmed) continue;
 
-    // Match word boundaries for short terms (e.g. "dsa", "sql", "java") to avoid false substrings
-    if (trimmed.length <= 4 && /^[a-z0-9]+$/.test(trimmed)) {
+    // Match word boundaries for single alphanumeric words (prevents e.g. "react" matching "reacts"/"reaction")
+    if (/^[a-z0-9]+$/i.test(trimmed)) {
       const pattern = new RegExp(`\\b${escapeRegex(trimmed)}\\b`, 'i');
       if (pattern.test(lower)) hits += 1;
     } else if (lower.includes(trimmed)) {

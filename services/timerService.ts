@@ -28,6 +28,17 @@ const ALARM_SAFETY_TICK = 'fg_timer_safety_tick';
 let activeExpiryTimeout: ReturnType<typeof setTimeout> | null = null;
 let onDueListeners: Array<(session: FocusSession) => void> = [];
 let onHideListeners: Array<(tabId: number) => void> = [];
+let expiryRunner: () => void = () => {
+  void reconcileAllSessions();
+};
+
+/**
+ * Allows the background worker to route timeout-triggered reconciliation
+ * through its serialized timer queue so it cannot race with other events.
+ */
+export function registerExpiryRunner(runner: () => void): void {
+  expiryRunner = runner;
+}
 
 /**
  * Registers a callback fired whenever a session reaches reminder_due.
@@ -124,12 +135,18 @@ async function syncNextWakeup(sessions: FocusSessionMap, now: number): Promise<v
 
   const when = now + Math.max(200, soonestMs);
   await chrome.alarms.create(ALARM_EXPIRY, { when });
-  await chrome.alarms.create(ALARM_SAFETY_TICK, { periodInMinutes: 0.5 });
+
+  // Only create the recurring safety heartbeat if it does not already exist;
+  // recreating it on every tab switch would postpone it indefinitely.
+  const existingSafetyAlarm = await chrome.alarms.get(ALARM_SAFETY_TICK);
+  if (!existingSafetyAlarm) {
+    await chrome.alarms.create(ALARM_SAFETY_TICK, { periodInMinutes: 0.5 });
+  }
 
   if (soonestMs <= 120_000) {
     activeExpiryTimeout = setTimeout(() => {
       activeExpiryTimeout = null;
-      void reconcileAllSessions();
+      expiryRunner();
     }, Math.max(50, soonestMs + 25));
   }
 }
@@ -282,15 +299,26 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
     throw new Error('Cannot start a timer on this page.');
   }
 
-  if (!Number.isFinite(payload.durationMinutes) || payload.durationMinutes <= 0) {
-    throw new Error('Duration must be a positive number of minutes.');
+  if (
+    !Number.isFinite(payload.durationMinutes) ||
+    payload.durationMinutes <= 0 ||
+    payload.durationMinutes > 10080
+  ) {
+    throw new Error('Duration must be between 0 and 10,080 minutes.');
   }
 
   if (
     !Number.isFinite(payload.reminderIntervalMinutes) ||
-    payload.reminderIntervalMinutes <= 0
+    payload.reminderIntervalMinutes <= 0 ||
+    payload.reminderIntervalMinutes > 1440
   ) {
-    throw new Error('Reminder interval must be a positive number of minutes.');
+    throw new Error('Reminder interval must be between 0 and 1,440 minutes.');
+  }
+
+  const durationMs = Math.round(payload.durationMinutes * 60_000);
+  const reminderIntervalMs = Math.round(payload.reminderIntervalMinutes * 60_000);
+  if (durationMs <= 0 || reminderIntervalMs <= 0) {
+    throw new Error('Duration and reminder interval must be greater than zero.');
   }
 
   const blockedSites = await getBlockedSites();
@@ -313,8 +341,6 @@ export async function startTimer(payload: StartTimerPayload): Promise<FocusSessi
   if (!win.focused) pauseReasons.push('window_unfocused');
 
   const now = Date.now();
-  const durationMs = Math.round(payload.durationMinutes * 60_000);
-  const reminderIntervalMs = Math.round(payload.reminderIntervalMinutes * 60_000);
 
   const session: FocusSession = {
     tabId: payload.tabId,
@@ -461,6 +487,9 @@ export async function handleYouTubeContentState(
   const session = sessions[key];
   if (!session || !session.isYouTube) return;
 
+  // Do not alter pause reasons on an already-expired reminder waiting for user action
+  if (session.phase === 'reminder_due') return;
+
   const shouldPause = shouldPauseForClassification(
     {
       kind: meta.kind,
@@ -474,6 +503,13 @@ export async function handleYouTubeContentState(
 
   const now = Date.now();
   const result = setPauseReason(session, 'youtube_educational', shouldPause, now);
+  const metaUnchanged =
+    session.youtubeMeta?.kind === meta.kind &&
+    session.youtubeMeta?.reason === meta.reason &&
+    session.youtubeMeta?.classifierId === meta.classifierId;
+
+  if (!result.changed && metaUnchanged) return;
+
   const updatedSession: FocusSession = {
     ...result.session,
     youtubeMeta: meta,
@@ -481,7 +517,9 @@ export async function handleYouTubeContentState(
 
   sessions[key] = updatedSession;
   await saveFocusSessions(sessions);
-  await syncNextWakeup(sessions, now);
+  if (result.changed) {
+    await syncNextWakeup(sessions, now);
+  }
 
   if (result.transitionedToDue) {
     notifyReminderDue(updatedSession);

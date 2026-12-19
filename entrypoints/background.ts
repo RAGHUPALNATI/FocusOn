@@ -11,6 +11,7 @@ import {
   isTimerAlarm,
   reapplyYouTubeFallbackPreference,
   reconcileAllSessions,
+  registerExpiryRunner,
   registerOnReminderDue,
   registerOnReminderHide,
   sendOverlayMessage,
@@ -53,6 +54,13 @@ function scheduleTimerSync(reason: string) {
 
 export default defineBackground(() => {
   console.log('[FocusOn] Background service worker initialized.');
+
+  // Route local expiry timeouts through the serialized timer queue
+  registerExpiryRunner(() => {
+    void enqueueTimer(() => reconcileAllSessions()).catch((err) => {
+      console.error('[FocusOn] Timeout reconciliation failed:', err);
+    });
+  });
 
   // Wire center-screen reminder overlay lifecycle
   registerOnReminderDue((session) => {
