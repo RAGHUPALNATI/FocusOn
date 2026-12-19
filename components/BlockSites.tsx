@@ -64,6 +64,8 @@ export function BlockSites({
       setBusyDomain(matchingBlockedSite.domain);
       try {
         await onRemoveSite(matchingBlockedSite.domain);
+      } catch {
+        setError('Could not unblock this domain. Please try again.');
       } finally {
         setBusyDomain(null);
       }
@@ -78,6 +80,8 @@ export function BlockSites({
     setBusyDomain(domain);
     try {
       await onRemoveSite(domain);
+    } catch {
+      setError('Could not unblock this domain. Please try again.');
     } finally {
       setBusyDomain(null);
     }

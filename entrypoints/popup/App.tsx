@@ -173,23 +173,35 @@ export default function App() {
 
   async function handleStopTimer() {
     if (tabInfo.tabId === null) return;
-    await sendTimerMessage({ type: 'TIMER_STOP', tabId: tabInfo.tabId });
-    setSession(null);
-    flashNotice('Focus timer deactivated');
+    try {
+      await sendTimerMessage({ type: 'TIMER_STOP', tabId: tabInfo.tabId });
+      setSession(null);
+      flashNotice('Focus timer deactivated');
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Could not deactivate timer');
+    }
   }
 
   async function handleOkayReminder() {
     if (tabInfo.tabId === null) return;
-    await sendTimerMessage({ type: 'REMINDER_OKAY', tabId: tabInfo.tabId });
-    setSession(null);
-    flashNotice('Focus session completed');
+    try {
+      await sendTimerMessage({ type: 'REMINDER_OKAY', tabId: tabInfo.tabId });
+      setSession(null);
+      flashNotice('Focus session completed');
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Could not dismiss reminder');
+    }
   }
 
   async function handleRemindMe() {
     if (tabInfo.tabId === null) return;
-    const nextSession = await sendTimerMessage({ type: 'REMINDER_SNOOZE', tabId: tabInfo.tabId });
-    setSession(nextSession);
-    flashNotice('Reminder snoozed');
+    try {
+      const nextSession = await sendTimerMessage({ type: 'REMINDER_SNOOZE', tabId: tabInfo.tabId });
+      setSession(nextSession);
+      flashNotice('Reminder snoozed');
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Could not snooze reminder');
+    }
   }
 
   const isCurrentBlocked =

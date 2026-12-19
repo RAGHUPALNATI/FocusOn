@@ -144,29 +144,28 @@ export function classifyCurrentYouTubePage(): YouTubeClassificationResult {
 
 /**
  * Playback lock: pauses YouTube <video> elements when the FocusOn reminder
- * overlay appears, and prevents playback from resuming until the overlay closes.
+ * overlay appears, and prevents playback (including dynamically swapped videos)
+ * from resuming until the overlay closes.
  */
 let playbackLockActive = false;
-const guardedVideos = new WeakSet<HTMLVideoElement>();
 
-function onVideoPlayWhileLocked(event: Event): void {
+function onDocumentPlayCapture(event: Event): void {
   if (!playbackLockActive) return;
-  const video = event.target as HTMLVideoElement | null;
-  if (video && typeof video.pause === 'function') {
-    video.pause();
+  const target = event.target;
+  if (target instanceof HTMLVideoElement && typeof target.pause === 'function') {
+    target.pause();
   }
 }
 
 export function pauseAndLockYouTubeVideos(): void {
   if (!isOnYouTube()) return;
+  if (!playbackLockActive) {
+    document.addEventListener('play', onDocumentPlayCapture, true);
+  }
   playbackLockActive = true;
 
   const videos = document.querySelectorAll<HTMLVideoElement>('video');
   for (const video of videos) {
-    if (!guardedVideos.has(video)) {
-      video.addEventListener('play', onVideoPlayWhileLocked);
-      guardedVideos.add(video);
-    }
     if (!video.paused) {
       video.pause();
     }
@@ -174,6 +173,9 @@ export function pauseAndLockYouTubeVideos(): void {
 }
 
 export function unlockYouTubeVideos(): void {
+  if (playbackLockActive) {
+    document.removeEventListener('play', onDocumentPlayCapture, true);
+  }
   playbackLockActive = false;
 }
 

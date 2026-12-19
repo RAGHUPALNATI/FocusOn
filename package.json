@@ -9,6 +9,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
+    "test": "node --test tests/domainUtils.test.ts tests/timerState.test.ts tests/youtubeClassifier.test.ts",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

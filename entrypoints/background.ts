@@ -137,7 +137,12 @@ export default defineBackground(() => {
       sender,
       sendResponse: (res: BlockingResponse | TimerResponse) => void,
     ) => {
-      if (message?.type === 'BLOCK_ADD') {
+      // Only accept messages originating from this extension
+      if (sender.id !== chrome.runtime.id || !message || typeof message.type !== 'string') {
+        return false;
+      }
+
+      if (message.type === 'BLOCK_ADD') {
         void enqueueRule(async () => {
           const sites = await addBlockedSite(message.domain);
           await enqueueTimer(() => handleDomainBlocked(message.domain));

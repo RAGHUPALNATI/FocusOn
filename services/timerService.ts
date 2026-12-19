@@ -365,6 +365,12 @@ export async function snoozeReminder(tabId: number): Promise<FocusSession | null
     return null;
   }
 
+  // Guard against duplicate clicks between overlay and popup
+  if (session.phase !== 'reminder_due') {
+    notifyReminderHide(tabId);
+    return session;
+  }
+
   const now = Date.now();
   const updated = snoozeSession(session, now);
   sessions[key] = updated;

@@ -50,6 +50,13 @@ function formatDuration(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function formatIntervalLabel(ms: number): string {
+  const totalSeconds = Math.max(1, Math.round(ms / 1000));
+  if (totalSeconds < 60) return `${totalSeconds} sec`;
+  const minutes = ms / 60_000;
+  return Number.isInteger(minutes) ? `${minutes} min` : `${minutes.toFixed(1)} min`;
+}
+
 export function FocusMode({
   currentDomain,
   isSystemPage,
@@ -220,7 +227,7 @@ export function FocusMode({
             <span>
               Reminds every{' '}
               <span className="font-medium text-fg-text tabular-nums">
-                {session.reminderIntervalMs / 60000} min
+                {formatIntervalLabel(session.reminderIntervalMs)}
               </span>
             </span>
           </div>
