@@ -38,3 +38,12 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   defaultReminderMessage: 'Hey! Your time is up. Get back to what matters.',
   youtubeFallbackMode: 'count',
 };
+
+export type ExtensionMessage =
+  | { type: 'BLOCK_ADD'; domain: string }
+  | { type: 'BLOCK_REMOVE'; domain: string }
+  | { type: 'BLOCK_SYNC' };
+
+export type BlockingResponse =
+  | { ok: true; sites: BlockedSite[] }
+  | { ok: false; error: string };

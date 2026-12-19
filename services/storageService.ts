@@ -1,6 +1,6 @@
 import { DEFAULT_PREFERENCES, type BlockedSite, type UserPreferences } from '@/types';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   blockedSites: 'fg_blocked_sites',
   preferences: 'fg_preferences',
 } as const;

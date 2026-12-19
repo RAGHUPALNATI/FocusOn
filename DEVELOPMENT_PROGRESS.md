@@ -4,34 +4,35 @@ All source code, dependencies, npm cache (`.npm-cache/`), icons, and build outpu
 
 ## Current Development Phase
 
-**Phase 2 — Popup UI (Complete)**
+**Phase 3 — Block Sites (Complete)**
 
 ## Completed Phases
 
 - [x] **Phase 1 — Project initialization**
-  - WXT (`0.21.5`), React (`19.3.1`), TypeScript (`5.9.3`), Tailwind CSS v4 (`4.3.5`), `lucide-react` (`1.94.0`).
-  - Manifest V3 configured in `wxt.config.ts`, icons generated in `public/icon/`, local npm cache in `D:\FocusOn\.npm-cache`.
+  - WXT (`0.21.5`), React (`19.3.1`), TypeScript (`5.9.3`), Tailwind CSS v4 (`4.3.5`), `lucide-react` (`1.94.0`), Manifest V3, icons, local npm cache.
 - [x] **Phase 2 — Popup UI**
-  - Implemented clean white-and-violet `380px` popup UI with zero dashboard/extra pages.
-  - Created `components/BlockSites.tsx` with active-tab status card, quick Block/Unblock button, manual domain entry with validation, and scrollable blocked sites list.
-  - Created `components/FocusMode.tsx` with active-tab domain card, `Smart YT` badge on YouTube, blocked-site priority enforcement, custom duration/interval/message form, and active session countdown view.
-  - Created `components/TimerInput.tsx` reusable numeric input accepting any positive number of minutes (including decimals for short testing) with spinner removal and validation states.
-  - Created `components/SettingsPanel.tsx` inline inside the popup for default duration, reminder interval, message, and YouTube uncertain-classification fallback (`Count time` / `Pause timer`).
-  - Created `services/storageService.ts` and `services/tabService.ts` so UI persists real data to `chrome.storage.local` and reads the live active tab via `chrome.tabs`.
+  - Complete white-and-violet `380px` popup UI (`BlockSites`, `FocusMode`, `TimerInput`, `SettingsPanel`), `storageService.ts`, `tabService.ts`.
+- [x] **Phase 3 — Block Sites**
+  - Implemented `services/blockingService.ts` using Chrome `declarativeNetRequest.updateDynamicRules` with `requestDomains` (blocks root + all subdomains without false positives like `instagram.com.example.org`).
+  - Unique rule IDs, deduplication, storage sanitization, and serialized single-writer queue inside `entrypoints/background.ts` to eliminate concurrent rule-sync race conditions.
+  - Restores dynamic blocking rules automatically on service worker startup, `onInstalled`, `onStartup`, and `chrome.storage.onChanged`.
+  - Immediately redirects matching open tabs to `blocked.html?domain=<domain>` when added, and navigates open blocked pages back to the site when unblocked.
+  - Updated `services/tabService.ts` so opening the popup while on `blocked.html?domain=...` detects the blocked domain and lets the user unblock it directly.
+  - Built custom white-and-violet React blocked page (`entrypoints/blocked/BlockedPage.tsx`) featuring the FocusGuard logo, shield icon, heading (`This website is blocked.`), subheading (`Stay focused. Get back to what matters.`), blocked domain badge, and safe **Go back to previous page** button.
+  - Added typed runtime messaging (`ExtensionMessage`, `BlockingResponse`) in `types/index.ts`.
+  - Added automated unit tests in `tests/domainUtils.test.ts` (5/5 passing via `node --test`).
 
 ## Features Implemented
 
-- Live active tab detection (distinguishes regular sites, YouTube, and protected browser/system pages).
-- White-and-violet design system across all popup views (no bright blue primary UI).
-- Persistent blocked domain list and user preferences in `chrome.storage.local`.
-- Domain input validation and duplicate detection using `utils/domainUtils.ts`.
-- Block Sites priority guard in Focus Mode UI (disables timer start when current site is blocked).
-- Custom positive-minute inputs with inline error messages (no restricted presets).
-- Inline Settings panel with saved confirmation badge.
+- Real Chrome MV3 `declarativeNetRequest` dynamic blocking for root domains and subdomains.
+- Custom blocked page redirect via `redirect.extensionPath` (never blocks FocusGuard internal pages).
+- Unblocking directly from the popup even while viewing the blocked page.
+- Automatic rule restoration after service worker restart or Chrome restart.
+- Immediate redirect of matching open tabs when a domain is blocked.
+- All Phase 1 & Phase 2 features.
 
 ## Features Not Yet Implemented
 
-- Phase 3: `services/blockingService.ts`, Chrome `declarativeNetRequest` dynamic rules sync (root + subdomains without false positives), Chrome startup restoration, and full custom blocked page with domain display & Go Back button.
 - Phase 4: `services/timerService.ts` per-tab timer engine, active-tab/window-focus/page-visibility pause & resume, service worker suspension recovery via `chrome.alarms`, tab-close cleanup, and live popup countdown sync.
 - Phase 5: Center-screen `components/ReminderOverlay.tsx` with `Okay` and `Remind Me` recurring active-tab reminders.
 - Phase 6: `services/youtubeService.ts` metadata extraction, configurable keyword classifier, SPA navigation & Shorts handling, educational pause/resume, and automatic video pause on timer expiry.
@@ -40,29 +41,32 @@ All source code, dependencies, npm cache (`.npm-cache/`), icons, and build outpu
 
 ## Files Created or Modified
 
-- `services/storageService.ts` (new)
-- `services/tabService.ts` (new)
-- `components/TimerInput.tsx` (new)
-- `components/BlockSites.tsx` (new)
-- `components/FocusMode.tsx` (new)
-- `components/SettingsPanel.tsx` (new)
-- `entrypoints/popup/style.css` (updated)
-- `entrypoints/popup/App.tsx` (updated)
+- `services/blockingService.ts` (new)
+- `services/storageService.ts` (exported `STORAGE_KEYS`)
+- `services/tabService.ts` (detects `blocked.html?domain=...`)
+- `types/index.ts` (added `ExtensionMessage` and `BlockingResponse`)
+- `entrypoints/background.ts` (serialized rule sync + message handler)
+- `entrypoints/popup/App.tsx` (sends `BLOCK_ADD`/`BLOCK_REMOVE` messages to background)
+- `entrypoints/blocked/index.html`, `main.tsx`, `style.css`, `BlockedPage.tsx` (full custom blocked page)
+- `tests/domainUtils.test.ts` (new)
+- `tsconfig.json` (excluded `tests` from extension compile)
 - `DEVELOPMENT_PROGRESS.md` (updated)
 
 ## Tests Performed
 
-- Ran `npm run compile` (`tsc --noEmit`) — passed with 0 errors.
-- Ran `npm run build` (`wxt build`) — produced `.output/chrome-mv3/` (`280.07 kB` total, built in 2.448 s).
+- `npm run compile` (`tsc --noEmit`) — passed with 0 errors.
+- `npm run build` (`wxt build`) — succeeded in 1.938 s (`.output/chrome-mv3/`, total size `310.37 kB`).
+- `node --test tests/domainUtils.test.ts` — 5/5 tests passed across 3 suites (root, subdomain, unrelated domain rejection, invalid/internal scheme rejection).
 
 ## Known Bugs
 
-- None in Phase 2. Note: Block Sites saves to `chrome.storage.local` only until Phase 3 wires `declarativeNetRequest`, and Focus Mode Start Timer shows a Phase 4 connection notice until the background timer engine is implemented.
+- None in Phase 3. Manual verification in Chrome (actual navigation, subdomain redirect, restart persistence) is pending user check.
 
 ## Exact Next Steps
 
-1. Start **Phase 3 — Block Sites**:
-   - Create `services/blockingService.ts` using Chrome `declarativeNetRequest.updateDynamicRules` with domain-anchored `requestDomains` (blocking root + subdomains without matching `example.com.other.org`) redirecting `main_frame` requests to `blocked.html?domain=<domain>`.
-   - Hook `blockingService.ts` into `entrypoints/background.ts` on install, startup, and storage changes / messages so rules stay synchronized across restarts.
-   - Upgrade `entrypoints/blocked/` into the clean white/violet custom blocked page showing the FocusGuard logo, shield/lock icon, heading, subheading, blocked domain, and a safe Go Back button.
-   - Connect `BlockSites.tsx` actions in `App.tsx` to immediately sync dynamic rules and test against all domain edge cases.
+1. Start **Phase 4 — Focus Mode**:
+   - Create `services/timerService.ts` managing independent per-tab `FocusSession` state stored in `chrome.storage.local` with timestamp-based active-tab elapsed tracking.
+   - Track `chrome.tabs.onActivated`, `chrome.tabs.onRemoved`, `chrome.tabs.onUpdated`, `chrome.windows.onFocusChanged`, and content-script `visibilitychange` events to accurately pause/resume only the active tab's timer.
+   - Use `chrome.alarms` + persisted `lastTickAt` to survive MV3 service worker suspension.
+   - Prevent duplicate sessions on the same tab, enforce Block Sites priority, delete session on tab close, and never auto-restart when reopening a website.
+   - Wire live countdown updates and `Start Timer` / `Deactivate Timer` in `entrypoints/popup/App.tsx`.

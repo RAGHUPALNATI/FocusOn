@@ -5,15 +5,15 @@ import { FocusMode } from '@/components/FocusMode';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import {
   getBlockedSites,
-  getNextRuleId,
   getPreferences,
-  saveBlockedSites,
   savePreferences,
 } from '@/services/storageService';
 import { getActiveTabInfo, type ActiveTabInfo } from '@/services/tabService';
 import {
   DEFAULT_PREFERENCES,
   type BlockedSite,
+  type BlockingResponse,
+  type ExtensionMessage,
   type FocusSession,
   type PopupTab,
   type UserPreferences,
@@ -31,6 +31,7 @@ export default function App() {
     url: null,
     domain: null,
     isSystemPage: true,
+    isBlockedPage: false,
     isYouTube: false,
   });
   const [blockedSites, setBlockedSites] = useState<BlockedSite[]>([]);
@@ -72,23 +73,27 @@ export default function App() {
     }, 2400);
   }
 
+  async function sendBlockingMessage(message: ExtensionMessage): Promise<BlockedSite[]> {
+    const response = (await chrome.runtime.sendMessage(message)) as BlockingResponse | undefined;
+    if (!response || !response.ok) {
+      throw new Error(response?.error ?? 'Could not communicate with FocusGuard background.');
+    }
+    return response.sites;
+  }
+
   async function handleAddSite(domain: string) {
-    const newSite: BlockedSite = {
-      domain,
-      ruleId: getNextRuleId(blockedSites),
-      addedAt: Date.now(),
-    };
-    const next = [newSite, ...blockedSites];
-    await saveBlockedSites(next);
+    const next = await sendBlockingMessage({ type: 'BLOCK_ADD', domain });
     setBlockedSites(next);
-    flashNotice(`Saved ${domain} to blocked list`);
+    flashNotice(`Blocked ${domain} and subdomains`);
   }
 
   async function handleRemoveSite(domain: string) {
-    const next = blockedSites.filter((site) => site.domain !== domain);
-    await saveBlockedSites(next);
+    const next = await sendBlockingMessage({ type: 'BLOCK_REMOVE', domain });
     setBlockedSites(next);
-    flashNotice(`Removed ${domain} from blocked list`);
+    if (tabInfo.isBlockedPage && tabInfo.domain === domain) {
+      setTabInfo((prev) => ({ ...prev, isBlockedPage: false }));
+    }
+    flashNotice(`Unblocked ${domain}`);
   }
 
   async function handleSavePreferences(next: UserPreferences) {
