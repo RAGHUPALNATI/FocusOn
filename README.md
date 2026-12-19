@@ -100,13 +100,28 @@ All rules, preferences, and active tab sessions remain locally in your browser's
 
 ## Screenshots
 
-No screenshots are committed yet. Recommended screenshots to capture manually after testing (see [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md)):
-
-1. **Block Sites tab** inside the FocusOn popup.
-2. **Custom Blocked Page** (`This website is blocked.`) with domain badge.
-3. **Focus Mode setup** on YouTube showing the `Smart YT` badge.
-4. **Educational pause state** showing the green `Educational` badge and keyword check label.
-5. **Center-screen Reminder Overlay** (`Hey! Your time is up.`) with **Remind Me** and **Okay** buttons.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./screenshots/block-sites.png" alt="FocusOn Block Sites popup showing current site status and blocked domains list" width="320" /><br />
+      <sub><strong>Block Sites</strong> — Block the active tab or add domains manually.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./screenshots/focus-mode.png" alt="FocusOn Focus Mode setup form with duration, reminder interval, and custom message" width="320" /><br />
+      <sub><strong>Focus Mode Setup</strong> — Set a custom duration, interval, and reminder message per tab.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./screenshots/focus-timer-running.png" alt="FocusOn active Focus Mode session displaying live countdown timer and progress bar" width="320" /><br />
+      <sub><strong>Live Countdown</strong> — Active per-tab timer with smooth progress bar and instant deactivate.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./screenshots/reminder-overlay.png" alt="FocusOn center-screen reminder overlay with Remind Me and Okay buttons" width="360" /><br />
+      <sub><strong>Reminder Overlay</strong> — Center-screen modal with <em>Remind Me</em> and <em>Okay</em> options.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
