@@ -230,6 +230,13 @@ export function FocusMode({
               Paused · {PAUSE_REASON_LABELS[primaryPauseReason]}
             </p>
           )}
+
+          {session.isYouTube && session.youtubeMeta && (
+            <p className="mt-1.5 text-[10px] text-fg-muted">
+              YouTube check:{' '}
+              <span className="font-medium text-fg-text">{session.youtubeMeta.reason}</span>
+            </p>
+          )}
         </section>
 
         <div className="rounded-xl border border-fg-border bg-fg-soft px-3 py-2.5">

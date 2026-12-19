@@ -1,4 +1,11 @@
 import { hideReminderOverlay, showReminderOverlay } from '@/components/ReminderOverlay';
+import {
+  classifyCurrentYouTubePage,
+  isOnYouTube,
+  pauseAndLockYouTubeVideos,
+  startYouTubeObserver,
+  unlockYouTubeVideos,
+} from '@/services/youtubeService';
 import type { ExtensionMessage, TimerResponse } from '@/types';
 
 const GUARD_KEY = '__focuson_content_initialized__';
@@ -11,6 +18,8 @@ export default defineContentScript({
     const win = window as unknown as Record<string, boolean>;
     if (win[GUARD_KEY]) return;
     win[GUARD_KEY] = true;
+
+    const onYouTube = isOnYouTube();
 
     function safeSendMessage(message: ExtensionMessage) {
       try {
@@ -29,25 +38,58 @@ export default defineContentScript({
       });
     }
 
+    function sendYouTubeClassification() {
+      if (!onYouTube) return;
+      const result = classifyCurrentYouTubePage();
+      safeSendMessage({
+        type: 'YOUTUBE_CONTENT_STATE',
+        payload: {
+          kind: result.kind,
+          reason: result.reason,
+          classifierId: result.classifierId,
+        },
+      });
+    }
+
     function presentReminder(payload: {
       message: string;
       reminderIntervalMs: number;
       domain?: string;
     }) {
+      // Only control video playback on YouTube — never interfere with other websites
+      if (onYouTube) {
+        pauseAndLockYouTubeVideos();
+      }
+
       showReminderOverlay({
         message: payload.message,
         reminderIntervalMs: payload.reminderIntervalMs,
         domain: payload.domain,
-        onOkay: () => safeSendMessage({ type: 'REMINDER_OKAY' }),
-        onRemindMe: () => safeSendMessage({ type: 'REMINDER_SNOOZE' }),
+        onOkay: () => {
+          if (onYouTube) unlockYouTubeVideos();
+          safeSendMessage({ type: 'REMINDER_OKAY' });
+        },
+        onRemindMe: () => {
+          if (onYouTube) unlockYouTubeVideos();
+          safeSendMessage({ type: 'REMINDER_SNOOZE' });
+        },
       });
+    }
+
+    function dismissReminder() {
+      if (onYouTube) {
+        unlockYouTubeVideos();
+      }
+      hideReminderOverlay();
     }
 
     chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
       if (message?.type === 'REMINDER_SHOW') {
         presentReminder(message.payload);
       } else if (message?.type === 'REMINDER_HIDE') {
-        hideReminderOverlay();
+        dismissReminder();
+      } else if (message?.type === 'YOUTUBE_REQUEST_CLASSIFY') {
+        sendYouTubeClassification();
       }
     });
 
@@ -68,6 +110,19 @@ export default defineContentScript({
         .catch(() => undefined);
     } catch {
       // Ignore invalidated context.
+    }
+
+    if (onYouTube) {
+      startYouTubeObserver((result) => {
+        safeSendMessage({
+          type: 'YOUTUBE_CONTENT_STATE',
+          payload: {
+            kind: result.kind,
+            reason: result.reason,
+            classifierId: result.classifierId,
+          },
+        });
+      });
     }
 
     document.addEventListener('visibilitychange', sendVisibility);

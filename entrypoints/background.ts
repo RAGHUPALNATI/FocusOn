@@ -7,7 +7,9 @@ import {
   handlePageVisibility,
   handleTabRemoved,
   handleTabUpdated,
+  handleYouTubeContentState,
   isTimerAlarm,
+  reapplyYouTubeFallbackPreference,
   reconcileAllSessions,
   registerOnReminderDue,
   registerOnReminderHide,
@@ -90,6 +92,11 @@ export default defineBackground(() => {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === 'local' && changes[STORAGE_KEYS.blockedSites]) {
       scheduleRuleSync('storage-changed');
+    }
+    if (areaName === 'local' && changes[STORAGE_KEYS.preferences]) {
+      void enqueueTimer(() => reapplyYouTubeFallbackPreference()).catch((err) => {
+        console.error('[FocusOn] Failed to reapply YouTube preference:', err);
+      });
     }
   });
 
@@ -200,7 +207,13 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'TIMER_START') {
-        void enqueueTimer(() => startTimer(message.payload))
+        void enqueueTimer(async () => {
+          const session = await startTimer(message.payload);
+          if (session.isYouTube) {
+            void sendOverlayMessage(session.tabId, { type: 'YOUTUBE_REQUEST_CLASSIFY' }, true);
+          }
+          return session;
+        })
           .then((session) => sendResponse({ ok: true, session }))
           .catch((err) =>
             sendResponse({
@@ -263,6 +276,18 @@ export default defineBackground(() => {
           void enqueueTimer(() => handlePageVisibility(tabId, message.hidden)).catch((err) => {
             console.error('[FocusOn] Visibility update failed:', err);
           });
+        }
+        return false;
+      }
+
+      if (message?.type === 'YOUTUBE_CONTENT_STATE') {
+        const tabId = sender.tab?.id;
+        if (tabId !== undefined) {
+          void enqueueTimer(() => handleYouTubeContentState(tabId, message.payload)).catch(
+            (err) => {
+              console.error('[FocusOn] YouTube classification update failed:', err);
+            },
+          );
         }
         return false;
       }

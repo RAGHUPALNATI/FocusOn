@@ -1,11 +1,19 @@
 import {
   getBlockedSites,
   getFocusSessions,
+  getPreferences,
   saveFocusSessions,
   type FocusSessionMap,
 } from './storageService';
-import type { ExtensionMessage, FocusSession, PauseReason, StartTimerPayload } from '@/types';
+import type {
+  ExtensionMessage,
+  FocusSession,
+  PauseReason,
+  StartTimerPayload,
+  YouTubeSessionMeta,
+} from '@/types';
 import { isDomainMatch, normalizeDomain } from '@/utils/domainUtils';
+import { shouldPauseForClassification } from '@/utils/youtubeClassifier';
 import {
   advanceSession,
   deriveStatus,
@@ -400,12 +408,22 @@ export async function handleTabUpdated(
   }
 
   if (nextDomain !== session.domain) {
+    const nextIsYouTube = isYouTubeDomain(nextDomain);
+    const now = Date.now();
+    const cleaned = !nextIsYouTube
+      ? setPauseReason(session, 'youtube_educational', false, now).session
+      : session;
+
     sessions[key] = {
-      ...session,
+      ...cleaned,
       domain: nextDomain,
-      isYouTube: isYouTubeDomain(nextDomain),
+      isYouTube: nextIsYouTube,
+      youtubeMeta: nextIsYouTube ? cleaned.youtubeMeta : undefined,
     };
     await saveFocusSessions(sessions);
+    if (!nextIsYouTube) {
+      await syncNextWakeup(sessions, now);
+    }
   }
 }
 
@@ -425,6 +443,79 @@ export async function handlePageVisibility(tabId: number, hidden: boolean): Prom
 
   if (result.transitionedToDue) {
     notifyReminderDue(result.session);
+  }
+}
+
+export async function handleYouTubeContentState(
+  tabId: number,
+  meta: YouTubeSessionMeta,
+): Promise<void> {
+  const [sessions, prefs] = await Promise.all([getFocusSessions(), getPreferences()]);
+  const key = String(tabId);
+  const session = sessions[key];
+  if (!session || !session.isYouTube) return;
+
+  const shouldPause = shouldPauseForClassification(
+    {
+      kind: meta.kind,
+      reason: meta.reason,
+      classifierId: meta.classifierId,
+      confidence: 'medium',
+      score: 0,
+    },
+    prefs.youtubeFallbackMode,
+  );
+
+  const now = Date.now();
+  const result = setPauseReason(session, 'youtube_educational', shouldPause, now);
+  const updatedSession: FocusSession = {
+    ...result.session,
+    youtubeMeta: meta,
+  };
+
+  sessions[key] = updatedSession;
+  await saveFocusSessions(sessions);
+  await syncNextWakeup(sessions, now);
+
+  if (result.transitionedToDue) {
+    notifyReminderDue(updatedSession);
+  }
+}
+
+export async function reapplyYouTubeFallbackPreference(): Promise<void> {
+  const [sessions, prefs] = await Promise.all([getFocusSessions(), getPreferences()]);
+  let changed = false;
+  const now = Date.now();
+  const dueSessions: FocusSession[] = [];
+
+  for (const [key, session] of Object.entries(sessions)) {
+    if (!session.isYouTube || !session.youtubeMeta) continue;
+    const shouldPause = shouldPauseForClassification(
+      {
+        kind: session.youtubeMeta.kind,
+        reason: session.youtubeMeta.reason,
+        classifierId: session.youtubeMeta.classifierId,
+        confidence: 'medium',
+        score: 0,
+      },
+      prefs.youtubeFallbackMode,
+    );
+    const result = setPauseReason(session, 'youtube_educational', shouldPause, now);
+    if (result.changed) {
+      sessions[key] = result.session;
+      changed = true;
+      if (result.transitionedToDue) {
+        dueSessions.push(result.session);
+      }
+    }
+  }
+
+  if (changed) {
+    await saveFocusSessions(sessions);
+    await syncNextWakeup(sessions, now);
+    for (const due of dueSessions) {
+      notifyReminderDue(due);
+    }
   }
 }
 

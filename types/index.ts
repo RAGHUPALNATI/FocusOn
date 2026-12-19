@@ -16,6 +16,12 @@ export type PauseReason =
   | 'page_hidden'
   | 'youtube_educational';
 
+export interface YouTubeSessionMeta {
+  kind: 'educational' | 'recreational' | 'uncertain';
+  reason: string;
+  classifierId: string;
+}
+
 export interface FocusSession {
   tabId: number;
   domain: string;
@@ -30,6 +36,7 @@ export interface FocusSession {
   lastTickAt: number | null;
   startedAt: number;
   isYouTube: boolean;
+  youtubeMeta?: YouTubeSessionMeta;
 }
 
 export interface UserPreferences {
@@ -67,7 +74,9 @@ export type ExtensionMessage =
   | { type: 'REMINDER_SNOOZE'; tabId?: number }
   | { type: 'REMINDER_SHOW'; payload: { message: string; reminderIntervalMs: number; domain: string } }
   | { type: 'REMINDER_HIDE' }
-  | { type: 'PAGE_VISIBILITY'; hidden: boolean };
+  | { type: 'PAGE_VISIBILITY'; hidden: boolean }
+  | { type: 'YOUTUBE_CONTENT_STATE'; payload: YouTubeSessionMeta }
+  | { type: 'YOUTUBE_REQUEST_CLASSIFY' };
 
 export type BlockingResponse =
   | { ok: true; sites: BlockedSite[] }
