@@ -24,7 +24,7 @@
 body {
   margin: 0;
   width: 380px;
-  min-height: 440px;
+  min-height: 460px;
   background-color: #ffffff;
   color: #24212b;
   -webkit-font-smoothing: antialiased;
@@ -32,4 +32,33 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+/* Remove number input spinners for a cleaner UI */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* Minimal custom scrollbar */
+.fg-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.fg-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.fg-scroll::-webkit-scrollbar-thumb {
+  background: #ded9e8;
+  border-radius: 999px;
+}
+
+.fg-scroll::-webkit-scrollbar-thumb:hover {
+  background: #c7bfd6;
 }

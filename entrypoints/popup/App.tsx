@@ -1,12 +1,120 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Clock, Settings, ShieldBan } from 'lucide-react';
-import type { PopupTab } from '@/types';
+import { BlockSites } from '@/components/BlockSites';
+import { FocusMode } from '@/components/FocusMode';
+import { SettingsPanel } from '@/components/SettingsPanel';
+import {
+  getBlockedSites,
+  getNextRuleId,
+  getPreferences,
+  saveBlockedSites,
+  savePreferences,
+} from '@/services/storageService';
+import { getActiveTabInfo, type ActiveTabInfo } from '@/services/tabService';
+import {
+  DEFAULT_PREFERENCES,
+  type BlockedSite,
+  type FocusSession,
+  type PopupTab,
+  type UserPreferences,
+} from '@/types';
+import { isDomainMatch } from '@/utils/domainUtils';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<PopupTab>('block');
+  const [showSettings, setShowSettings] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const [tabInfo, setTabInfo] = useState<ActiveTabInfo>({
+    tabId: null,
+    url: null,
+    domain: null,
+    isSystemPage: true,
+    isYouTube: false,
+  });
+  const [blockedSites, setBlockedSites] = useState<BlockedSite[]>([]);
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const [session] = useState<FocusSession | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadInitialState() {
+      try {
+        const [active, sites, prefs] = await Promise.all([
+          getActiveTabInfo(),
+          getBlockedSites(),
+          getPreferences(),
+        ]);
+        if (!cancelled) {
+          setTabInfo(active);
+          setBlockedSites(sites);
+          setPreferences(prefs);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialState();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function flashNotice(text: string) {
+    setStatusNotice(text);
+    window.setTimeout(() => {
+      setStatusNotice((prev) => (prev === text ? null : prev));
+    }, 2400);
+  }
+
+  async function handleAddSite(domain: string) {
+    const newSite: BlockedSite = {
+      domain,
+      ruleId: getNextRuleId(blockedSites),
+      addedAt: Date.now(),
+    };
+    const next = [newSite, ...blockedSites];
+    await saveBlockedSites(next);
+    setBlockedSites(next);
+    flashNotice(`Saved ${domain} to blocked list`);
+  }
+
+  async function handleRemoveSite(domain: string) {
+    const next = blockedSites.filter((site) => site.domain !== domain);
+    await saveBlockedSites(next);
+    setBlockedSites(next);
+    flashNotice(`Removed ${domain} from blocked list`);
+  }
+
+  async function handleSavePreferences(next: UserPreferences) {
+    await savePreferences(next);
+    setPreferences(next);
+  }
+
+  async function handleStartTimer(_config: {
+    durationMinutes: number;
+    reminderIntervalMinutes: number;
+    message: string;
+  }) {
+    // Phase 4 connects this directly to the per-tab background timer engine.
+    flashNotice('Timer engine will be connected in Phase 4');
+  }
+
+  async function handleStopTimer() {
+    flashNotice('Timer engine will be connected in Phase 4');
+  }
+
+  const isCurrentBlocked =
+    tabInfo.domain !== null &&
+    blockedSites.some((site) => isDomainMatch(tabInfo.domain!, site.domain));
 
   return (
-    <div className="flex min-h-[440px] w-[380px] flex-col bg-fg-white text-fg-text">
+    <div className="flex min-h-[460px] w-[380px] flex-col bg-fg-white text-fg-text">
       {/* Header */}
       <header className="flex items-center justify-between border-b border-fg-border px-4 py-3">
         <div className="flex items-center gap-2.5">
@@ -36,66 +144,91 @@ export default function App() {
 
         <button
           type="button"
-          aria-label="Settings"
-          title="Settings"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-fg-soft hover:text-fg-text"
+          onClick={() => setShowSettings((prev) => !prev)}
+          aria-label={showSettings ? 'Close settings' : 'Open settings'}
+          title={showSettings ? 'Close settings' : 'Settings'}
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            showSettings
+              ? 'bg-fg-violet-light text-fg-violet'
+              : 'text-fg-muted hover:bg-fg-soft hover:text-fg-text'
+          }`}
         >
           <Settings className="h-4 w-4" />
         </button>
       </header>
 
       {/* Navigation Tabs */}
-      <nav className="px-4 pt-3" aria-label="FocusGuard sections">
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-fg-border bg-fg-soft p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('block')}
-            className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
-              activeTab === 'block'
-                ? 'bg-fg-white text-fg-violet shadow-xs ring-1 ring-fg-border/80'
-                : 'text-fg-muted hover:text-fg-text'
-            }`}
-          >
-            <ShieldBan className="h-3.5 w-3.5" />
-            Block Sites
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('focus')}
-            className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
-              activeTab === 'focus'
-                ? 'bg-fg-white text-fg-violet shadow-xs ring-1 ring-fg-border/80'
-                : 'text-fg-muted hover:text-fg-text'
-            }`}
-          >
-            <Clock className="h-3.5 w-3.5" />
-            Focus Mode
-          </button>
-        </div>
-      </nav>
+      {!showSettings && (
+        <nav className="px-4 pt-3" aria-label="FocusGuard sections">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-fg-border bg-fg-soft p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('block')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
+                activeTab === 'block'
+                  ? 'bg-fg-white text-fg-violet shadow-2xs ring-1 ring-fg-border/80'
+                  : 'text-fg-muted hover:text-fg-text'
+              }`}
+            >
+              <ShieldBan className="h-3.5 w-3.5" />
+              Block Sites
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('focus')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
+                activeTab === 'focus'
+                  ? 'bg-fg-white text-fg-violet shadow-2xs ring-1 ring-fg-border/80'
+                  : 'text-fg-muted hover:text-fg-text'
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              Focus Mode
+            </button>
+          </div>
+        </nav>
+      )}
 
-      {/* Content */}
+      {/* Main content */}
       <main className="flex flex-1 flex-col p-4">
-        {activeTab === 'block' ? (
-          <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-fg-border bg-fg-soft px-4 py-8 text-center">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-fg-violet-light text-fg-violet">
-              <ShieldBan className="h-5 w-5" />
-            </div>
-            <h2 className="text-sm font-semibold text-fg-text">Block Sites</h2>
-            <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-fg-muted">
-              Phase 1 shell ready. Domain blocking UI and dynamic rules arrive in Phases 2 &amp; 3.
-            </p>
-          </section>
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center text-xs text-fg-muted">
+            Loading...
+          </div>
+        ) : showSettings ? (
+          <SettingsPanel
+            preferences={preferences}
+            onSave={handleSavePreferences}
+            onClose={() => setShowSettings(false)}
+          />
+        ) : activeTab === 'block' ? (
+          <BlockSites
+            currentDomain={tabInfo.domain}
+            isSystemPage={tabInfo.isSystemPage}
+            blockedSites={blockedSites}
+            onAddSite={handleAddSite}
+            onRemoveSite={handleRemoveSite}
+          />
         ) : (
-          <section className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-fg-border bg-fg-soft px-4 py-8 text-center">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-fg-violet-light text-fg-violet">
-              <Clock className="h-5 w-5" />
-            </div>
-            <h2 className="text-sm font-semibold text-fg-text">Focus Mode</h2>
-            <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-fg-muted">
-              Phase 1 shell ready. Tab-specific timers and reminders arrive in Phases 2, 4 &amp; 5.
-            </p>
-          </section>
+          <FocusMode
+            currentDomain={tabInfo.domain}
+            isSystemPage={tabInfo.isSystemPage}
+            isYouTube={tabInfo.isYouTube}
+            isBlocked={isCurrentBlocked}
+            session={session}
+            preferences={preferences}
+            onStartTimer={handleStartTimer}
+            onStopTimer={handleStopTimer}
+          />
+        )}
+
+        {statusNotice && (
+          <div
+            role="status"
+            className="mt-2.5 rounded-lg border border-fg-violet/20 bg-fg-violet-light px-3 py-1.5 text-center text-[11px] font-medium text-fg-violet"
+          >
+            {statusNotice}
+          </div>
         )}
       </main>
     </div>

@@ -1,0 +1,346 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  Bell,
+  Clock,
+  Globe,
+  GraduationCap,
+  PauseCircle,
+  Play,
+  ShieldBan,
+  Square,
+} from 'lucide-react';
+import type { FocusSession, UserPreferences } from '@/types';
+import { TimerInput } from './TimerInput';
+
+interface FocusModeProps {
+  currentDomain: string | null;
+  isSystemPage: boolean;
+  isYouTube: boolean;
+  isBlocked: boolean;
+  session: FocusSession | null;
+  preferences: UserPreferences;
+  onStartTimer: (config: {
+    durationMinutes: number;
+    reminderIntervalMinutes: number;
+    message: string;
+  }) => Promise<void>;
+  onStopTimer: () => Promise<void>;
+}
+
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function FocusMode({
+  currentDomain,
+  isSystemPage,
+  isYouTube,
+  isBlocked,
+  session,
+  preferences,
+  onStartTimer,
+  onStopTimer,
+}: FocusModeProps) {
+  const [durationStr, setDurationStr] = useState(String(preferences.defaultDurationMinutes));
+  const [intervalStr, setIntervalStr] = useState(
+    String(preferences.defaultReminderIntervalMinutes),
+  );
+  const [message, setMessage] = useState(preferences.defaultReminderMessage);
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const [intervalError, setIntervalError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setDurationStr(String(preferences.defaultDurationMinutes));
+    setIntervalStr(String(preferences.defaultReminderIntervalMinutes));
+    setMessage(preferences.defaultReminderMessage);
+  }, [
+    preferences.defaultDurationMinutes,
+    preferences.defaultReminderIntervalMinutes,
+    preferences.defaultReminderMessage,
+  ]);
+
+  const canStart = !isSystemPage && !isBlocked && currentDomain !== null;
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!canStart) return;
+
+    const parsedDuration = Number(durationStr);
+    const parsedInterval = Number(intervalStr);
+
+    let valid = true;
+    if (!Number.isFinite(parsedDuration) || parsedDuration <= 0) {
+      setDurationError('Enter a positive number of minutes.');
+      valid = false;
+    } else if (parsedDuration > 10080) {
+      setDurationError('Enter 10,080 minutes or less.');
+      valid = false;
+    } else {
+      setDurationError(null);
+    }
+
+    if (!Number.isFinite(parsedInterval) || parsedInterval <= 0) {
+      setIntervalError('Enter a positive interval.');
+      valid = false;
+    } else if (parsedInterval > 1440) {
+      setIntervalError('Enter 1,440 minutes or less.');
+      valid = false;
+    } else {
+      setIntervalError(null);
+    }
+
+    if (!valid) return;
+
+    setSubmitting(true);
+    try {
+      await onStartTimer({
+        durationMinutes: parsedDuration,
+        reminderIntervalMinutes: parsedInterval,
+        message: message.trim() || preferences.defaultReminderMessage,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Active session view
+  if (session) {
+    const isPaused = session.status === 'paused';
+    const isExpired = session.status === 'expired';
+    const isSnoozed = session.status === 'snoozed';
+    const isEduPaused = session.pauseReasons.includes('youtube_educational');
+
+    const totalMs = isSnoozed ? session.reminderIntervalMs : session.durationMs;
+    const remainingMs = isSnoozed ? session.reminderRemainingMs : session.remainingMs;
+    const progressPct =
+      totalMs > 0 ? Math.min(100, Math.max(0, ((totalMs - remainingMs) / totalMs) * 100)) : 0;
+
+    return (
+      <div className="flex flex-1 flex-col gap-3.5">
+        <section className="flex items-center justify-between rounded-xl border border-fg-border bg-fg-soft p-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fg-violet-light text-fg-violet">
+              <Clock className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-fg-muted">This tab</p>
+              <p className="truncate text-sm font-semibold text-fg-text">{session.domain}</p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+              isExpired
+                ? 'bg-fg-danger/10 text-fg-danger'
+                : isEduPaused
+                  ? 'bg-fg-success/10 text-fg-success'
+                  : isPaused
+                    ? 'bg-fg-warning/15 text-fg-warning'
+                    : 'bg-fg-violet-light text-fg-violet'
+            }`}
+          >
+            {isExpired ? (
+              <AlertCircle className="h-3 w-3" />
+            ) : isEduPaused ? (
+              <GraduationCap className="h-3 w-3" />
+            ) : isPaused ? (
+              <PauseCircle className="h-3 w-3" />
+            ) : (
+              <span className="h-1.5 w-1.5 rounded-full bg-fg-violet" />
+            )}
+            {isExpired
+              ? "Time's up"
+              : isEduPaused
+                ? 'Educational'
+                : isSnoozed
+                  ? 'Snoozed'
+                  : isPaused
+                    ? 'Paused'
+                    : 'Running'}
+          </span>
+        </section>
+
+        <section className="flex flex-col items-center rounded-xl border border-fg-border bg-fg-white px-4 py-5 text-center shadow-2xs">
+          <p className="text-[11px] font-medium tracking-wide text-fg-muted uppercase">
+            {isSnoozed ? 'Next reminder in' : 'Time remaining'}
+          </p>
+          <p className="mt-1 text-4xl font-semibold tracking-tight text-fg-text tabular-nums">
+            {formatDuration(remainingMs)}
+          </p>
+
+          <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-fg-border">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                isExpired
+                  ? 'bg-fg-danger'
+                  : isPaused || isEduPaused
+                    ? 'bg-fg-warning'
+                    : 'bg-fg-violet'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          <div className="mt-3 flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <Bell className="h-3 w-3 text-fg-violet" />
+            <span>
+              Reminds every{' '}
+              <span className="font-medium text-fg-text tabular-nums">
+                {session.reminderIntervalMs / 60000} min
+              </span>
+            </span>
+          </div>
+        </section>
+
+        <div className="rounded-xl border border-fg-border bg-fg-soft px-3 py-2.5">
+          <p className="text-[10px] font-medium tracking-wide text-fg-muted uppercase">
+            Reminder message
+          </p>
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-fg-text">
+            {session.message}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onStopTimer}
+          className="mt-auto inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-fg-danger/30 bg-fg-danger/5 text-xs font-semibold text-fg-danger transition-colors hover:bg-fg-danger/12"
+        >
+          <Square className="h-3.5 w-3.5 fill-current" />
+          Deactivate Timer
+        </button>
+      </div>
+    );
+  }
+
+  // Configuration form view
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-3.5" noValidate>
+      {/* Current tab summary */}
+      <section className="flex items-center justify-between gap-2 rounded-xl border border-fg-border bg-fg-soft p-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+              isBlocked
+                ? 'border-fg-danger/20 bg-fg-danger/10 text-fg-danger'
+                : isSystemPage
+                  ? 'border-fg-border bg-fg-white text-fg-muted'
+                  : 'border-fg-violet/20 bg-fg-violet-light text-fg-violet'
+            }`}
+          >
+            {isBlocked ? (
+              <ShieldBan className="h-4 w-4" />
+            ) : isSystemPage ? (
+              <Globe className="h-4 w-4" />
+            ) : (
+              <Clock className="h-4 w-4" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-fg-muted">Active tab</p>
+            <p className="truncate text-sm font-semibold text-fg-text">
+              {currentDomain ?? 'Browser page'}
+            </p>
+          </div>
+        </div>
+
+        {isBlocked ? (
+          <span className="shrink-0 rounded-full bg-fg-danger/10 px-2.5 py-1 text-[10px] font-semibold text-fg-danger">
+            Blocked
+          </span>
+        ) : isYouTube ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fg-violet-light px-2.5 py-1 text-[10px] font-semibold text-fg-violet">
+            <GraduationCap className="h-3 w-3" />
+            Smart YT
+          </span>
+        ) : (
+          <span className="shrink-0 rounded-full border border-fg-border bg-fg-white px-2.5 py-1 text-[10px] font-medium text-fg-muted">
+            Per tab
+          </span>
+        )}
+      </section>
+
+      {isBlocked && (
+        <div className="flex items-start gap-2 rounded-lg border border-fg-danger/20 bg-fg-danger/8 px-3 py-2 text-[11px] leading-relaxed text-fg-danger">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            This site is currently blocked. Block Sites takes priority, so Focus Mode cannot start
+            here until you unblock it.
+          </span>
+        </div>
+      )}
+
+      {isSystemPage && !isBlocked && (
+        <div className="flex items-start gap-2 rounded-lg border border-fg-border bg-fg-soft px-3 py-2 text-[11px] leading-relaxed text-fg-muted">
+          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>Open a regular website tab to start a Focus Mode timer.</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <TimerInput
+          id="fg-duration"
+          label="Duration"
+          value={durationStr}
+          onChange={(val) => {
+            setDurationStr(val);
+            if (durationError) setDurationError(null);
+          }}
+          placeholder="37"
+          error={durationError}
+          disabled={!canStart}
+        />
+        <TimerInput
+          id="fg-interval"
+          label="Remind every"
+          value={intervalStr}
+          onChange={(val) => {
+            setIntervalStr(val);
+            if (intervalError) setIntervalError(null);
+          }}
+          placeholder="5"
+          error={intervalError}
+          disabled={!canStart}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label
+          htmlFor="fg-reminder-message"
+          className="text-[11px] font-medium tracking-wide text-fg-muted uppercase"
+        >
+          Reminder message
+        </label>
+        <textarea
+          id="fg-reminder-message"
+          rows={3}
+          maxLength={240}
+          disabled={!canStart}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Hey! Your time is up. Get back to what matters."
+          className="w-full resize-none rounded-lg border border-fg-border bg-fg-white px-3 py-2 text-xs leading-relaxed text-fg-text transition-all outline-none placeholder:text-fg-muted/60 focus:border-fg-violet focus:ring-2 focus:ring-fg-violet/15 disabled:cursor-not-allowed disabled:bg-fg-soft disabled:text-fg-muted"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={!canStart || submitting}
+        className="mt-auto inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-fg-violet text-xs font-semibold text-fg-white shadow-xs transition-colors hover:bg-fg-violet-deep disabled:cursor-not-allowed disabled:bg-fg-border disabled:text-fg-muted"
+      >
+        <Play className="h-3.5 w-3.5 fill-current" />
+        Start Timer
+      </button>
+    </form>
+  );
+}
