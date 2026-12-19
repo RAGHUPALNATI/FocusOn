@@ -70,15 +70,20 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 ---
 
-## 5. Screenshots to Capture Manually (Optional but Recommended)
+## 5. Screenshots
 
-Capture real PNG screenshots from Chrome before or after creating your release and add them under `docs/screenshots/` (or attach them to the README once captured):
+Four real screenshots are already stored in `screenshots/` and embedded in [`README.md`](./README.md):
 
-1. **Block Sites popup** — clean white/violet popup showing the active site status and a few blocked domains.
-2. **Custom Blocked Page** — `"This website is blocked."` page showing the FocusOn logo, domain badge, and **Go back** button.
-3. **Focus Mode setup** — configuration form showing custom duration, reminder interval, message, and `Smart YT` badge on YouTube.
-4. **Educational YouTube pause** — active Focus Mode countdown showing `Educational` badge and `YouTube check: Educational keyword match`.
-5. **Center-screen reminder overlay** — `"Hey! Your time is up."` modal with **Remind Me** and **Okay** buttons over a blurred webpage.
+- `screenshots/block-sites.png` — Block Sites popup tab.
+- `screenshots/focus-mode.png` — Focus Mode setup form.
+- `screenshots/focus-timer-running.png` — Active Focus Mode live countdown.
+- `screenshots/reminder-overlay.png` — Center-screen reminder overlay.
+
+Optional additional screenshots you can add to `screenshots/` later:
+
+- **Settings panel** — default duration, interval, message, and YouTube uncertain-content fallback.
+- **Custom Blocked Page** — `"This website is blocked."` page with domain badge.
+- **Educational YouTube pause** — active countdown showing the green `Educational` badge.
 
 ---
 

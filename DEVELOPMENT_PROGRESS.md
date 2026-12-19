@@ -93,12 +93,11 @@ These require testing in a live Google Chrome browser (see Section 8 of [`PRODUC
 - Editable YouTube keyword lists inside Settings.
 - Automated end-to-end Chromium tests (e.g., Playwright).
 - Optional repository `LICENSE` file if you choose to license it openly.
-- Capture and add real UI screenshots to `README.md`.
+- Optional additional screenshots (e.g., Settings panel, custom blocked page, and YouTube educational pause).
 
 ---
 
 ## Next Steps
 
 1. Complete the manual Chrome testing checklist in [`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md).
-2. Capture real screenshots (optional) and add them to the repo.
-3. Follow [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md) to commit changes, push to GitHub, create tag `v1.0.0`, and attach `.output/focuson-1.0.0-chrome.zip` to the GitHub Release.
+2. Follow [`RELEASE_GUIDE.md`](./RELEASE_GUIDE.md) to commit any remaining changes, push to GitHub, create tag `v1.0.0`, and attach `.output/focuson-1.0.0-chrome.zip` to the GitHub Release.
